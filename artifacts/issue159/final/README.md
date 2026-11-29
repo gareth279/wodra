@@ -42,7 +42,7 @@ The prior Wodra hand pose had visibly stretched fingers hanging past the hood.
 The current hand surfaces come from the closed road-control grip in the
 owner-supplied Andy Woodhead cyclist model (CC BY 4.0). The actual Godot renders
 below show the complete source grip geometry fitted to the Wodra hood surfaces.
-The owner's photograph at `C:\Users\garet\OneDrive\wodra\images\bike\IMG_1465.JPEG`
+The owner's photograph at `$env:WODRA_ASSET_ROOT/images/bike/IMG_1465.JPEG`
 was inspected as the primary grip reference and remains external; it is not
 redistributed in this PR.
 

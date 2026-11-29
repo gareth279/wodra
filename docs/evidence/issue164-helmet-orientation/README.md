@@ -55,9 +55,9 @@ The earlier regression compared the helmet pose's `-Z` basis with bicycle forwar
 Reproduce the raw source renders with Blender 5.2.2:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& (Get-Command blender.exe -ErrorAction Stop).Source --background `
   --python tools/modeling/render_cycling_helmet_source_views.py -- `
-  --source-zip 'C:\Users\garet\OneDrive\wodra_bikes\sport_cycling_helmet.zip' `
+  --source-zip (Join-Path $env:WODRA_ASSET_ROOT 'sport_cycling_helmet.zip') `
   --output-dir artifacts/issue164-helmet-orientation-source
 ```
 
@@ -70,6 +70,6 @@ $env:APPDATA = (Resolve-Path '.godot-appdata').Path
 $env:LOCALAPPDATA = (Resolve-Path '.godot-localappdata').Path
 $env:WODRA_VISUAL_REVIEW_OUTPUT = (Join-Path (Get-Location) 'artifacts/issue164-helmet-orientation')
 $env:WODRA_VISUAL_REVIEW_RESOLUTION = '1920x1080'
-$godot = 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe'
+$godot = $env:GODOT_PATH
 & $godot --path src/IndoorCycling.Game --scene res://Tests/RiderFinishingSceneReviewTest.tscn --rendering-method gl_compatibility
 ```

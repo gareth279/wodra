@@ -1,5 +1,7 @@
 # Coding-agent guidance
 
+On this Windows workstation, the Wodra development root is `D:\wodra_dev` and the primary checkout is `D:\wodra_dev\wodra`. Start each build or launch PowerShell session from the checkout or a linked Wodra worktree and dot-source `tools/Enter-WodraDevelopmentEnvironment.ps1`; the script locates the root and scopes caches and paths to that process. Create any Wodra worktree explicitly under `D:\wodra_dev\worktrees` (for example, `git worktree add D:\wodra_dev\worktrees\<task> -b <branch> origin/main`). Do not change Codex's global worktree root, global Git configuration, user-wide environment variables, or settings used by other projects. Preserve the original OneDrive checkouts and existing worktrees. See [docs/development-environment.md](docs/development-environment.md).
+
 Before changing Wodra code, read [docs/ARCHITECTURE_INVARIANTS.md](docs/ARCHITECTURE_INVARIANTS.md) and the affected implementation/test references. Treat the invariants as review requirements; do not change authoritative ride, measured-data, cyclist-separation, multiplayer, camera, connectivity, or release behavior to solve an unrelated issue. Keep regression coverage in the existing Windows validation workflow. Follow [docs/windows-alpha-release.md](docs/windows-alpha-release.md) for any separately authorized release work; issue #107 itself does not authorize a release.
 
 ## Agent Execution and Delivery Standards
