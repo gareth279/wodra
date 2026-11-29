@@ -1,6 +1,6 @@
 param(
-    [string]$DownloadDirectory = (Join-Path $env:LOCALAPPDATA 'Wodra\LicensedAssets\PolyHavenTreeSmall02'),
-    [string]$BlenderExe = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+    [string]$DownloadDirectory = (Join-Path $env:WODRA_DEV_ROOT 'asset-library\LicensedAssets\PolyHavenTreeSmall02'),
+    [string]$BlenderExe = $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source })
 )
 
 $ErrorActionPreference = 'Stop'

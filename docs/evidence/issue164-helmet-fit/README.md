@@ -46,7 +46,7 @@ these captures should be reviewed for visual acceptance.
 From the repository root, export with Blender 5.2:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background --python tools/modeling/export_cycling_helmet_rigid.py
+& (Get-Command blender.exe -ErrorAction Stop).Source --background --python tools/modeling/export_cycling_helmet_rigid.py
 ```
 
 Then import and run `res://Tests/RiderFinishingSceneReviewTest.tscn` with Godot

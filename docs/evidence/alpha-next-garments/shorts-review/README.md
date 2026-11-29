@@ -9,7 +9,7 @@ The collar remains deferred to issue #173. Its failed rebuild and split-material
 Rebuild the accepted source and GLB from the previous centreline source with Blender 5.2.2:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' -b tools/modeling/source/WodraCyclist-Garments-shortspatch-input.blend --python tools/modeling/correct_alpha_next_shorts_surface.py -- tools/modeling/source/WodraCyclist-Garments-accepted-shorts.blend src/IndoorCycling.Game/Assets/Models/RiderGarments.glb
+& (Get-Command blender.exe -ErrorAction Stop).Source -b tools/modeling/source/WodraCyclist-Garments-shortspatch-input.blend --python tools/modeling/correct_alpha_next_shorts_surface.py -- tools/modeling/source/WodraCyclist-Garments-accepted-shorts.blend src/IndoorCycling.Game/Assets/Models/RiderGarments.glb
 ```
 
 The Blender script verifies that vertex weights and face topology are unchanged before it exports.

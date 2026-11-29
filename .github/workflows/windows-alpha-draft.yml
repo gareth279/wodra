@@ -54,6 +54,11 @@ jobs:
           if (-not (Test-Path "$env:LOCALAPPDATA\Wodra\EOS-SDK\SDK\Bin\EOSSDK-Win64-Shipping.dll")) { throw 'Licensed EOS SDK is not provisioned for the release runner.' }
           if (-not (Test-Path "$env:LOCALAPPDATA\Wodra\eos-client.json")) { throw 'Approved Wodra Player EOS client config is not provisioned for the release runner.' }
           "PUBLISH_ROOT=$env:RUNNER_TEMP\Wodra-alpha-release" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "WODRA_DEV_ROOT=$env:GITHUB_WORKSPACE" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "GODOT_PATH=$godot" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "EOS_SDK_ROOT=$env:LOCALAPPDATA\Wodra\EOS-SDK" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "EOS_CLIENT_CONFIG_PATH=$env:LOCALAPPDATA\Wodra\eos-client.json" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "WODRA_TEMP_ROOT=$env:RUNNER_TEMP\Wodra-temp" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build, validate and create GitHub draft prerelease
         shell: pwsh
         env:

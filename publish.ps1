@@ -20,23 +20,41 @@ $RepoDir = [System.IO.Path]::GetFullPath($PSScriptRoot)
 . (Join-Path $RepoDir 'tools\WodraBuiltInRoutePackages.ps1')
 $githubToken = $null
 $repoPrefix = $RepoDir.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+$DevRoot = $env:WODRA_DEV_ROOT
+if ([string]::IsNullOrWhiteSpace($DevRoot)) {
+    $candidate = Split-Path -Parent $RepoDir
+    while ($candidate -and -not (Test-Path -LiteralPath (Join-Path $candidate 'toolchains\Godot-4.6.2'))) {
+        $candidate = Split-Path -Parent $candidate
+    }
+    $DevRoot = if ($candidate) { $candidate } else { Split-Path -Parent $RepoDir }
+}
+$DevRoot = [System.IO.Path]::GetFullPath($DevRoot)
 $GodotProjectDir = Join-Path $RepoDir 'src\IndoorCycling.Game'
 $Solution = Join-Path $RepoDir 'wodra.sln'
 $Godot = if ([string]::IsNullOrWhiteSpace($GodotPath)) {
-    'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe'
+    if ([string]::IsNullOrWhiteSpace($env:GODOT_PATH)) {
+        Join-Path $DevRoot 'toolchains\Godot-4.6.2\Godot_v4.6.2-stable_mono_win64_console.exe'
+    } else { [System.IO.Path]::GetFullPath($env:GODOT_PATH) }
 } else { [System.IO.Path]::GetFullPath($GodotPath) }
 $EosSdkRoot = if ([string]::IsNullOrWhiteSpace($env:EOS_SDK_ROOT)) {
-    Join-Path $env:LOCALAPPDATA 'Wodra\EOS-SDK'
+    Join-Path $DevRoot 'toolchains\EOS-SDK'
 } else { [System.IO.Path]::GetFullPath($env:EOS_SDK_ROOT) }
 $EosSdkRuntime = Join-Path $EosSdkRoot 'SDK\Bin\EOSSDK-Win64-Shipping.dll'
 $EosSdkNotices = Join-Path $EosSdkRoot 'ThirdPartyNotices\ThirdPartySoftwareNotice.txt'
 $vcRuntimeNames = @('MSVCP140.dll', 'VCRUNTIME140.dll', 'VCRUNTIME140_1.dll')
-$ConfigPath = [string]$EosClientConfigPath
+$ConfigPath = if (-not [string]::IsNullOrWhiteSpace($EosClientConfigPath)) {
+    [string]$EosClientConfigPath
+} elseif (-not [string]::IsNullOrWhiteSpace($env:EOS_CLIENT_CONFIG_PATH)) {
+    [string]$env:EOS_CLIENT_CONFIG_PATH
+} else { Join-Path $DevRoot 'config\eos-client.json' }
 $mutex = [System.Threading.Mutex]::new($false, 'Local\WodraWindowsReleasePublisher')
 $hasMutex = $false
 $phaseClock = [System.Diagnostics.Stopwatch]::StartNew()
 $phaseStart = [System.Diagnostics.Stopwatch]::StartNew()
-$packageRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'WodraReleasePipeline'
+$tempRoot = if ([string]::IsNullOrWhiteSpace($env:WODRA_TEMP_ROOT)) {
+    Join-Path $DevRoot 'temp'
+} else { [System.IO.Path]::GetFullPath($env:WODRA_TEMP_ROOT) }
+$packageRoot = Join-Path $tempRoot 'WodraReleasePipeline'
 $runId = [guid]::NewGuid().ToString('N')
 $workRoot = Join-Path $packageRoot "run-$runId"
 $incomingArtifacts = @()
@@ -368,8 +386,7 @@ try {
         }
     }
     if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
-        if ([string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) { throw 'LOCALAPPDATA is unavailable; supply -EosClientConfigPath.' }
-        $ConfigPath = Join-Path $env:LOCALAPPDATA 'Wodra\eos-client.json'
+        throw 'EOS client configuration path is unavailable; set EOS_CLIENT_CONFIG_PATH or pass -EosClientConfigPath.'
     }
     $ConfigPath = [System.IO.Path]::GetFullPath($ConfigPath)
     if ($ConfigPath.StartsWith($repoPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
@@ -401,7 +418,25 @@ try {
         -TimeoutSeconds 20 -Label 'Godot version detection'
     $versionMatch = [regex]::Match($godotVersionResult.StdOut, '(\d+\.\d+\.\d+)\.stable\.mono')
     if (-not $versionMatch.Success) { throw 'Could not identify the installed Godot .NET release-template version.' }
-    $templateDirectory = Join-Path (Join-Path $env:APPDATA 'Godot\export_templates') "$($versionMatch.Groups[1].Value).stable.mono"
+    $templateCandidates = @()
+    if (-not [string]::IsNullOrWhiteSpace($env:WODRA_EXPORT_TEMPLATES)) {
+        $templateCandidates += $env:WODRA_EXPORT_TEMPLATES
+    }
+    $templateCandidates += Join-Path (Split-Path -Parent $Godot) 'editor_data\export_templates'
+    if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
+        $templateCandidates += Join-Path $env:APPDATA 'Godot\export_templates'
+    }
+    $templateDirectory = $null
+    foreach ($templateRoot in $templateCandidates) {
+        $candidate = Join-Path $templateRoot "$($versionMatch.Groups[1].Value).stable.mono"
+        if (Test-Path -LiteralPath (Join-Path $candidate 'windows_release_x86_64.exe') -PathType Leaf) {
+            $templateDirectory = $candidate
+            break
+        }
+    }
+    if (-not $templateDirectory) {
+        throw 'The matching Godot Windows x64 .NET release template is missing from configured, bundled, and user template directories.'
+    }
     $GodotReleaseTemplate = Join-Path $templateDirectory 'windows_release_x86_64.exe'
     if (-not (Test-Path -LiteralPath $GodotReleaseTemplate -PathType Leaf)) {
         throw "The matching Godot Windows x64 .NET release template is missing: $GodotReleaseTemplate"
