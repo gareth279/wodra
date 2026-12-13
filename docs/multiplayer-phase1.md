@@ -34,7 +34,7 @@ Select **Join session**. The page shows connection status, other rider count, di
 PowerShell launch example (set `$GodotExe` to the installed Godot .NET executable):
 
 ```powershell
-$GodotExe = 'C:\Path\To\Godot_v4.6.2-stable_mono_win64.exe'
+$GodotExe = 'D:\wodra_dev\toolchains\Godot-4.8\Godot_v4.8-stable_mono_win64.exe'
 Start-Process -FilePath $GodotExe -ArgumentList @('--path', (Resolve-Path 'src/IndoorCycling.Game').Path)
 Start-Process -FilePath $GodotExe -ArgumentList @('--path', (Resolve-Path 'src/IndoorCycling.Game').Path)
 ```

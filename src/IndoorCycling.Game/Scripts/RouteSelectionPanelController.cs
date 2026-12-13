@@ -38,6 +38,7 @@ public partial class RouteSelectionPanelController : Control
 
 	public override void _Ready()
 	{
+		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
 		_session = GetNodeOrNull<RideSessionNode>("../RideSessionNode");
 		_workoutSelection = GetNodeOrNull<WorkoutSelectionPanelController>("../WorkoutSelectionPanel");
 		_hud = GetNodeOrNull<Control>("../HudController");

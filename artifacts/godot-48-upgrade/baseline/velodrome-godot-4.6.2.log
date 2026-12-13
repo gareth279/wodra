@@ -1,0 +1,716 @@
+Godot Engine v4.6.2.stable.mono.official.71f334935 - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 582.67 - Compatibility - Using Device: NVIDIA - Quadro P620
+
+Wodra log: D:/wodra_dev/temp/godot-48-velodrome-isolated/Roaming/Godot/app_userdata/Wodra/logs\wodra-20261213-221613-117bc2ed9c0f4122a41a884c551bbde8.jsonl
+GameBootstrap initialised.
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[CameraInspect] RideWorldView ready node=/root/VelodromeRideScreenReviewTest/Control/RideWorldView visible=False inputProcessing=True debugBuild=true assembly=1.0.0.0 mvid=19c6d859-cbf1-4412-bf56-5d575863b2f9 loadedPath='' debugDll=D:/wodra_dev/worktrees/upgrade-godot-4.8/src/IndoorCycling.Game/.godot/mono/temp/bin/Debug/IndoorCycling.Game.dll debugDllModifiedUtc=2026-12-13T08:45:53.0983726Z camera=/root/VelodromeRideScreenReviewTest/Control/RideWorldView/ChaseCamera initial=GameplayRefined current=(0, 0, 0)
+Configured fake trainer mode.
+Trainer ride session started.
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[RoadCorridor] building overlaps background street osm=381674068 streetOsm=1556705131 route=dunedin-one-way-oval-gardens clearance=-0.98m (retained)
+[RoadCorridor] building overlaps background street osm=381673928 streetOsm=819465425 route=dunedin-one-way-oval-gardens clearance=-0.42m (retained)
+[RoadCorridor] building overlaps background street osm=381871760 streetOsm=48331431 route=dunedin-one-way-oval-gardens clearance=-0.07m (retained)
+[RoadCorridor] building overlaps background street osm=381871688 streetOsm=48331431 route=dunedin-one-way-oval-gardens clearance=-0.03m (retained)
+[RoadCorridor] building overlaps background street osm=381857632 streetOsm=1556701813 route=dunedin-one-way-oval-gardens clearance=-0.16m (retained)
+[RoadCorridor] building overlaps background street osm=381857753 streetOsm=1556701813 route=dunedin-one-way-oval-gardens clearance=-0.12m (retained)
+[RoadCorridor] building overlaps background street osm=381857718 streetOsm=1556701811 route=dunedin-one-way-oval-gardens clearance=-0.92m (retained)
+[RoadCorridor] building overlaps background street osm=381844715 streetOsm=625232919 route=dunedin-one-way-oval-gardens clearance=-1.64m (retained)
+[RoadCorridor] building overlaps background street osm=123555367 streetOsm=996522799 route=dunedin-one-way-oval-gardens clearance=-0.37m (retained)
+[RoadCorridor] building overlaps background street osm=381845091 streetOsm=592337546 route=dunedin-one-way-oval-gardens clearance=-2.16m (retained)
+[RoadCorridor] building overlaps background street osm=381857728 streetOsm=1548518280 route=dunedin-one-way-oval-gardens clearance=-0.35m (retained)
+[RoadCorridor] building overlaps background street osm=159929111 streetOsm=225051723 route=dunedin-one-way-oval-gardens clearance=-4.18m (retained)
+[RoadCorridor] building overlaps background street osm=123555372 streetOsm=625232919 route=dunedin-one-way-oval-gardens clearance=-5.00m (retained)
+[RoadCorridor] building overlaps background street osm=381845386 streetOsm=1556462146 route=dunedin-one-way-oval-gardens clearance=-0.07m (retained)
+[RoadCorridor] building overlaps background street osm=381845123 streetOsm=1556462147 route=dunedin-one-way-oval-gardens clearance=-1.64m (retained)
+[RoadCorridor] building overlaps background street osm=381845869 streetOsm=1556462146 route=dunedin-one-way-oval-gardens clearance=-0.32m (retained)
+[RoadCorridor] building overlaps background street osm=124284113 streetOsm=1556464076 route=dunedin-one-way-oval-gardens clearance=-0.86m (retained)
+[RoadCorridor] building overlaps background street osm=381673998 streetOsm=1556704194 route=dunedin-one-way-oval-gardens clearance=-5.00m (retained)
+Buildings visual: loaded=902 corridorSuppressed=0 authoredSceneSuppressed=0 detailed=536 pitchedRoofs=902 triangles=69217 facade=11040 roof=4191 windows=53946 chunks=16 meshInstances=16 surfaces=56 sharedMaterials=5 buildMs=393.0
+[RoadCorridor] tree trunk relocated source=generated osm=372554474 route=dunedin-one-way-oval-gardens chainage=948.6 source=(75.74,-0.34)m visual=(76.27,2.36)m clearance=0.27m
+[RoadCorridor] tree trunk relocated source=generated osm=372554474 route=dunedin-one-way-oval-gardens chainage=1030.3 source=(69.63,0.09)m visual=(70.34,-0.62)m clearance=0.27m
+[RoadCorridor] tree trunk relocated source=osm-tree osm=14015973440 route=dunedin-one-way-oval-gardens chainage=2268.3 source=(-54.94,-0.05)m visual=(-54.94,-1.55)m clearance=0.36m
+[RoadCorridor] tree trunk relocated source=osm-tree osm=14015973181 route=dunedin-one-way-oval-gardens chainage=3111.4 source=(-15.37,-0.06)m visual=(-15.37,0.19)m clearance=0.27m
+[RoadCorridor] tree trunk relocated source=generated osm=106727129 route=dunedin-one-way-oval-gardens chainage=3114.0 source=(-56.29,0.53)m visual=(-56.29,-1.97)m clearance=0.36m
+[RoadCorridor] tree trunk relocated source=generated osm=106727129 route=dunedin-one-way-oval-gardens chainage=3117.5 source=(-24.22,0.12)m visual=(-24.58,0.47)m clearance=0.30m
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/372554474 route=1034.6m elevation=14.04m samples=4 overlaps background road OSM 372554472
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/381860107 route=1183.6m elevation=10.53m samples=4 overlaps background road OSM 772999267
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/479412249 route=1183.6m elevation=9.77m samples=4 overlaps background road OSM 772999267
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/106727129 route=2279.5m elevation=9.10m samples=5 overlaps background road OSM 225051723
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/1559284084 route=2752.2m elevation=11.48m samples=3 overlaps background road OSM 60197784
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/625848056 route=4159.5m elevation=2.53m samples=1 overlaps background road OSM 21436162
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/625848064 route=4157.6m elevation=2.44m samples=2 overlaps background road OSM 21436162
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/710779787 route=4122.2m elevation=2.35m samples=1 overlaps background road OSM 19782029
+[CameraInspect] ride active route=dunedin-one-way-oval-gardens node=/root/VelodromeRideScreenReviewTest/Control/RideWorldView visible=True inputProcessing=True mode=GameplayRefined camera=/root/VelodromeRideScreenReviewTest/Control/RideWorldView/ChaseCamera
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[VelodromeRideScreenReview] PASS: production road route starts from its existing definition
+[VelodromeRideScreenReview] PASS: production ghost playback displays an equal-progress signed time comparison
+[VelodromeRideScreenReview] PASS: top HUD panel fits the window at 1280x720 ghost and segment status: panel=(798, 12), (344, 236), viewport=(0, 0), (1152, 648)
+[VelodromeRideScreenReview] PASS: top HUD and route inset do not overlap at 1280x720 ghost and segment status
+[VelodromeRideScreenReview] PASS: combined ghost and segment feedback stays inside the top HUD at 1280x720 ghost and segment status
+[VelodromeRideScreenReview] PASS: top HUD panel fits the window at 1920x1080 ghost and segment status: panel=(798, 12), (344, 236), viewport=(0, 0), (1152, 648)
+[VelodromeRideScreenReview] PASS: top HUD and route inset do not overlap at 1920x1080 ghost and segment status
+[VelodromeRideScreenReview] PASS: combined ghost and segment feedback stays inside the top HUD at 1920x1080 ghost and segment status
+[VelodromeRideScreenReview] PASS: top HUD panel fits the window at 1920x1080 ghost and segment status: panel=(798, 12), (344, 236), viewport=(0, 0), (1152, 648)
+[VelodromeRideScreenReview] PASS: top HUD and route inset do not overlap at 1920x1080 ghost and segment status
+[VelodromeRideScreenReview] PASS: combined ghost and segment feedback stays inside the top HUD at 1920x1080 ghost and segment status
+[VelodromeRideScreenReview] PASS: top HUD panel fits the window at 2560x1440 ghost and segment status: panel=(798, 12), (344, 236), viewport=(0, 0), (1152, 648)
+[VelodromeRideScreenReview] PASS: top HUD and route inset do not overlap at 2560x1440 ghost and segment status
+[VelodromeRideScreenReview] PASS: combined ghost and segment feedback stays inside the top HUD at 2560x1440 ghost and segment status
+[VelodromeRideScreenReview] PASS: top HUD panel fits the window at fullscreen ghost and segment status: panel=(1194, 12), (344, 236), viewport=(0, 0), (1548, 648)
+[VelodromeRideScreenReview] PASS: top HUD and route inset do not overlap at fullscreen ghost and segment status
+[VelodromeRideScreenReview] PASS: combined ghost and segment feedback stays inside the top HUD at fullscreen ghost and segment status
+Trainer ride session started.
+[VelodromeRideScreenReview] PASS: achievement tracking display remains hidden when Game features are disabled
+[VelodromeRideScreenReview] PASS: achievement notification can appear with track HUD when Game features are enabled
+[VelodromeRideScreenReview] PASS: selected route activity mode reaches the production ride
+[VelodromeRideScreenReview] PASS: production track uses the measured 250 m version 4 reference line
+[VelodromeRideScreenReview] PASS: straight banking matches the authored 13.5 degree crossfall
+[VelodromeRideScreenReview] PASS: left-turn banking rises toward the outside on the rider's right
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 45 m for lateral line -3.05 m (height step=0.002 m, bank step=0.037°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 45 m for lateral line 0.00 m (height step=0.000 m, bank step=0.037°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 45 m for lateral line 3.05 m (height step=0.002 m, bank step=0.037°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 125 m for lateral line -3.05 m (height step=0.002 m, bank step=0.041°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 125 m for lateral line 0.00 m (height step=0.000 m, bank step=0.041°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 125 m for lateral line 3.05 m (height step=0.002 m, bank step=0.041°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 170 m for lateral line -3.05 m (height step=0.002 m, bank step=0.037°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 170 m for lateral line 0.00 m (height step=0.000 m, bank step=0.037°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 170 m for lateral line 3.05 m (height step=0.002 m, bank step=0.037°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 250 m for lateral line -3.05 m (height step=0.002 m, bank step=0.041°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 250 m for lateral line 0.00 m (height step=0.000 m, bank step=0.041°)
+[VelodromeRideScreenReview] PASS: banked surface is continuous at join 250 m for lateral line 3.05 m (height step=0.002 m, bank step=0.041°)
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 1 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 1 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 1 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 1 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 2 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 2 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 2 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 2 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 3 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 3 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 3 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 3 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 4 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 4 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 4 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 4 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 5 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 5 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 5 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 5 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 6 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 6 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 6 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 6 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 7 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 7 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 7 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 7 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 8 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 8 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 8 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 8 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 9 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 9 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 9 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 9 join 250 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 10 join 45 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 10 join 125 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 10 join 170 m
+[VelodromeRideScreenReview] PASS: bank transition remains continuous through lap 10 join 250 m
+[VelodromeRideScreenReview] PASS: visual banking does not affect route grade or ascent
+[VelodromeRideScreenReview] PASS: track geometry is built by its environment renderer
+[VelodromeRideScreenReview] PASS: production racing surface meshes have finite, non-degenerate triangles (meshes=7, faces=6000,6000,6000,6000,6000,6000,6000)
+[VelodromeRideScreenReview] PASS: road traffic and scenery are absent on the velodrome
+[VelodromeRideScreenReview] PASS: unsupported track pacers, ghosts and collectibles remain absent
+[VelodromeRideScreenReview] PASS: road AI rider traffic is absent on the velodrome
+[VelodromeRideScreenReview] PASS: track HUD displays run-up or live flying-effort status (Practice · Run up to 50 m · flying 200 m starts on the line)
+[VelodromeRideScreenReview] PASS: track rider has a finite rendered transform
+[VelodromeRideScreenReview] PASS: production track keeps the rider on the 7 m racing surface by default
+[VelodromeRideScreenReview] PASS: world diagnostics report the current steering-controlled rider lateral offset
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-bank-transition-before
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-bank-transition-before (up=(1.02038085E-08, 0.97235996, -0.23343591), inside=(-0.12640506, 0, -0.99197865), dot=0.232)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-bank-transition-before
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-bank-transition-before (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-bank-transition-before (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-bank-transition-before
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-bank-transition-during
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-bank-transition-during (up=(1.0203831E-08, 0.97235984, -0.23343644), inside=(-0.53733903, 0, -0.84336627), dot=0.197)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-bank-transition-during
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-bank-transition-during (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-bank-transition-during (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-bank-transition-during
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-bank-transition-at-join
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-bank-transition-at-join (up=(-1.0110832E-07, 0.9723593, -0.23343872), inside=(-0.75371194, 0, -0.65720487), dot=0.153)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-bank-transition-at-join
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-bank-transition-at-join (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-bank-transition-at-join (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-bank-transition-at-join
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-bank-transition-after
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-bank-transition-after (up=(-0.04802023, 0.8718997, -0.48729974), inside=(-0.8591004, 0, -0.51180714), dot=0.291)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-bank-transition-after
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-bank-transition-after (height=0.372, expected=0.385)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-bank-transition-after (height=0.373, expected=0.386)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-bank-transition-after
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-bank-transition-end
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-bank-transition-end (up=(-0.3540304, 0.7061305, -0.6132032), inside=(-0.9304677, 0, -0.3663739), dot=0.554)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-bank-transition-end
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-bank-transition-end (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-bank-transition-end (height=0.364, expected=0.379)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-bank-transition-end
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at start-finish-straight
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at start-finish-straight (up=(1.0645568E-08, 0.96987796, -0.24354218), inside=(0.12640506, 0, -0.99197865), dot=0.242)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at start-finish-straight
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at start-finish-straight (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at start-finish-straight (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at start-finish-straight
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-entry
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-entry (up=(-5.162736E-06, 0.96981156, -0.24380654), inside=(-0.76081115, 0, -0.64897335), dot=0.158)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-entry
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-entry (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-entry (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-entry
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-middle
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-middle (up=(-0.70564157, 0.70855206, 0), inside=(-1, 0, 0), dot=0.706)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-middle
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-middle (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-middle (height=0.364, expected=0.379)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-middle
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-exit-at-join
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-exit-at-join (up=(1.1646185E-08, 0.96384084, 0.26643366), inside=(-0.75371194, 0, 0.65720487), dot=0.175)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-exit-at-join
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-exit-at-join (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-exit-at-join (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-exit-at-join
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-exit-transition-during
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-exit-transition-during (up=(1.15357714E-08, 0.96453553, 0.26390767), inside=(-0.53733903, 0, 0.84336627), dot=0.223)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-exit-transition-during
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-exit-transition-during (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-exit-transition-during (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-exit-transition-during
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at first-corner-exit-transition-end
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at first-corner-exit-transition-end (up=(1.1433776E-08, 0.9651709, 0.2615743), inside=(-0.12640506, 0, 0.99197865), dot=0.259)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at first-corner-exit-transition-end
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at first-corner-exit-transition-end (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at first-corner-exit-transition-end (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at first-corner-exit-transition-end
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at back-straight-exit
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at back-straight-exit (up=(1.1339561E-08, 0.9657524, 0.25941893), inside=(-0.74633884, 0, 0.66556615), dot=0.173)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at back-straight-exit
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at back-straight-exit (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at back-straight-exit (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at back-straight-exit
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-bank-transition-before
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-bank-transition-before (up=(1.1252542E-08, 0.96628493, 0.25742814), inside=(0.12640506, 0, 0.99197865), dot=0.255)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-bank-transition-before
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-bank-transition-before (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-bank-transition-before (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-bank-transition-before
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-bank-transition-during
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-bank-transition-during (up=(1.1172169E-08, 0.9667729, 0.25558943), inside=(0.53733903, 0, 0.84336627), dot=0.216)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-bank-transition-during
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-bank-transition-during (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-bank-transition-during (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-bank-transition-during
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-bank-transition-at-join
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-bank-transition-at-join (up=(1.109794E-08, 0.9672203, 0.2538913), inside=(0.75371194, 0, 0.65720487), dot=0.167)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-bank-transition-at-join
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-bank-transition-at-join (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-bank-transition-at-join (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-bank-transition-at-join
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-bank-transition-after
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-bank-transition-after (up=(0.04967548, 0.8622025, 0.5040983), inside=(0.8591003, 0, 0.5118072), dot=0.301)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-bank-transition-after
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-bank-transition-after (height=0.372, expected=0.385)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-bank-transition-after (height=0.373, expected=0.386)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-bank-transition-after
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-bank-transition-end
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-bank-transition-end (up=(0.36032218, 0.6932926, 0.62409073), inside=(0.9304677, 0, 0.36637393), dot=0.564)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-bank-transition-end
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-bank-transition-end (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-bank-transition-end (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-bank-transition-end
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-entry
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-entry (up=(5.9745066E-06, 0.96545255, 0.26053262), inside=(0.7608111, 0, 0.64897335), dot=0.169)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-entry
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-entry (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-entry (height=0.378, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-entry
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-middle
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-middle (up=(0.7168569, 0.6972029, -6.266963E-08), inside=(1, 0, 0), dot=0.717)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-middle
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-middle (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-middle (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-middle
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-exit-transition-before
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-exit-transition-before (up=(0.36206007, 0.6896581, -0.6271043), inside=(0.9304677, 0, -0.36637387), dot=0.567)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-exit-transition-before
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-exit-transition-before (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-exit-transition-before (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-exit-transition-before
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-exit-transition-during
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-exit-transition-during (up=(0.05182245, 0.8489601, -0.52588665), inside=(0.8591004, 0, -0.51180714), dot=0.314)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-exit-transition-during
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-exit-transition-during (height=0.372, expected=0.386)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-exit-transition-during (height=0.372, expected=0.385)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-exit-transition-during
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-exit-at-lap-seam
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-exit-at-lap-seam (up=(1.1975729E-07, 0.9544299, -0.29839417), inside=(0.75371194, 0, -0.65720487), dot=0.196)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-exit-at-lap-seam
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-exit-at-lap-seam (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-exit-at-lap-seam (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-exit-at-lap-seam
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-exit-transition-after
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-exit-transition-after (up=(1.2826957E-08, 0.95596266, -0.29344657), inside=(0.53733903, 0, -0.84336627), dot=0.247)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-exit-transition-after
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-exit-transition-after (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-exit-transition-after (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-exit-transition-after
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at second-corner-exit-transition-end
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at second-corner-exit-transition-end (up=(1.2626934E-08, 0.9573553, -0.28887057), inside=(0.12640506, 0, -0.99197865), dot=0.287)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at second-corner-exit-transition-end
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at second-corner-exit-transition-end (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at second-corner-exit-transition-end (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at second-corner-exit-transition-end
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at finish-straight-exit
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at finish-straight-exit (up=(0.0050205514, 0.9368325, -0.34970698), inside=(0.8143239, 0, -0.5804107), dot=0.207)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at finish-straight-exit
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at finish-straight-exit (height=0.376, expected=0.388)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at finish-straight-exit (height=0.376, expected=0.388)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at finish-straight-exit
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at lap-two-crossing
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at lap-two-crossing (up=(1.2314411E-08, 0.95948344, -0.28172085), inside=(0.74633884, 0, -0.66556615), dot=0.188)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at lap-two-crossing
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at lap-two-crossing (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at lap-two-crossing (height=0.377, expected=0.389)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at lap-two-crossing
+[VelodromeRideScreenReview] PASS: rendered rider follows the banked surface and camera at later-lap-first-corner
+[VelodromeRideScreenReview] PASS: rider's upper body leans toward the oval interior at later-lap-first-corner (up=(-0.7314857, 0.6818386, 0), inside=(-1, 0, 0), dot=0.731)
+[VelodromeRideScreenReview] PASS: bicycle orientation follows the banked riding surface at later-lap-first-corner
+[VelodromeRideScreenReview] PASS: front wheel stays seated on the racing surface at later-lap-first-corner (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: rear wheel stays seated on the racing surface at later-lap-first-corner (height=0.363, expected=0.379)
+[VelodromeRideScreenReview] PASS: chase camera remains usable at later-lap-first-corner
+[VelodromeRideScreenReview] PASS: a completed dummy flying effort presents its result and retry action
+[VelodromeRideScreenReview] PASS: the production flying result reports exact timed distance and its interpolated split
+[VelodromeRideScreenReview] PASS: track best settings survive a settings reload and remain keyed by profile
+Trainer ride session started.
+[VelodromeRideScreenReview] PASS: retry restarts the same effort from its line with cleared result state
+[VelodromeRideScreenReview] PASS: track mode-specific HUD disappears when the ride ends
+Trainer ride session started.
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[RoadCorridor] building overlaps background street osm=381674068 streetOsm=1556705131 route=dunedin-one-way-oval-gardens clearance=-0.98m (retained)
+[RoadCorridor] building overlaps background street osm=381673928 streetOsm=819465425 route=dunedin-one-way-oval-gardens clearance=-0.42m (retained)
+[RoadCorridor] building overlaps background street osm=381871760 streetOsm=48331431 route=dunedin-one-way-oval-gardens clearance=-0.07m (retained)
+[RoadCorridor] building overlaps background street osm=381871688 streetOsm=48331431 route=dunedin-one-way-oval-gardens clearance=-0.03m (retained)
+[RoadCorridor] building overlaps background street osm=381857632 streetOsm=1556701813 route=dunedin-one-way-oval-gardens clearance=-0.16m (retained)
+[RoadCorridor] building overlaps background street osm=381857753 streetOsm=1556701813 route=dunedin-one-way-oval-gardens clearance=-0.12m (retained)
+[RoadCorridor] building overlaps background street osm=381857718 streetOsm=1556701811 route=dunedin-one-way-oval-gardens clearance=-0.92m (retained)
+[RoadCorridor] building overlaps background street osm=381844715 streetOsm=625232919 route=dunedin-one-way-oval-gardens clearance=-1.64m (retained)
+[RoadCorridor] building overlaps background street osm=123555367 streetOsm=996522799 route=dunedin-one-way-oval-gardens clearance=-0.37m (retained)
+[RoadCorridor] building overlaps background street osm=381845091 streetOsm=592337546 route=dunedin-one-way-oval-gardens clearance=-2.16m (retained)
+[RoadCorridor] building overlaps background street osm=381857728 streetOsm=1548518280 route=dunedin-one-way-oval-gardens clearance=-0.35m (retained)
+[RoadCorridor] building overlaps background street osm=159929111 streetOsm=225051723 route=dunedin-one-way-oval-gardens clearance=-4.18m (retained)
+[RoadCorridor] building overlaps background street osm=123555372 streetOsm=625232919 route=dunedin-one-way-oval-gardens clearance=-5.00m (retained)
+[RoadCorridor] building overlaps background street osm=381845386 streetOsm=1556462146 route=dunedin-one-way-oval-gardens clearance=-0.07m (retained)
+[RoadCorridor] building overlaps background street osm=381845123 streetOsm=1556462147 route=dunedin-one-way-oval-gardens clearance=-1.64m (retained)
+[RoadCorridor] building overlaps background street osm=381845869 streetOsm=1556462146 route=dunedin-one-way-oval-gardens clearance=-0.32m (retained)
+[RoadCorridor] building overlaps background street osm=124284113 streetOsm=1556464076 route=dunedin-one-way-oval-gardens clearance=-0.86m (retained)
+[RoadCorridor] building overlaps background street osm=381673998 streetOsm=1556704194 route=dunedin-one-way-oval-gardens clearance=-5.00m (retained)
+Buildings visual: loaded=902 corridorSuppressed=0 authoredSceneSuppressed=0 detailed=536 pitchedRoofs=902 triangles=69217 facade=11040 roof=4191 windows=53946 chunks=16 meshInstances=16 surfaces=56 sharedMaterials=5 buildMs=276.5
+[RoadCorridor] tree trunk relocated source=generated osm=372554474 route=dunedin-one-way-oval-gardens chainage=948.6 source=(75.74,-0.34)m visual=(76.27,2.36)m clearance=0.27m
+[RoadCorridor] tree trunk relocated source=generated osm=372554474 route=dunedin-one-way-oval-gardens chainage=1030.3 source=(69.63,0.09)m visual=(70.34,-0.62)m clearance=0.27m
+[RoadCorridor] tree trunk relocated source=osm-tree osm=14015973440 route=dunedin-one-way-oval-gardens chainage=2268.3 source=(-54.94,-0.05)m visual=(-54.94,-1.55)m clearance=0.36m
+[RoadCorridor] tree trunk relocated source=osm-tree osm=14015973181 route=dunedin-one-way-oval-gardens chainage=3111.4 source=(-15.37,-0.06)m visual=(-15.37,0.19)m clearance=0.27m
+[RoadCorridor] tree trunk relocated source=generated osm=106727129 route=dunedin-one-way-oval-gardens chainage=3114.0 source=(-56.29,0.53)m visual=(-56.29,-1.97)m clearance=0.36m
+[RoadCorridor] tree trunk relocated source=generated osm=106727129 route=dunedin-one-way-oval-gardens chainage=3117.5 source=(-24.22,0.12)m visual=(-24.58,0.47)m clearance=0.30m
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/372554474 route=1034.6m elevation=14.04m samples=4 overlaps background road OSM 372554472
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/381860107 route=1183.6m elevation=10.53m samples=4 overlaps background road OSM 772999267
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/479412249 route=1183.6m elevation=9.77m samples=4 overlaps background road OSM 772999267
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/106727129 route=2279.5m elevation=9.10m samples=5 overlaps background road OSM 225051723
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/1559284084 route=2752.2m elevation=11.48m samples=3 overlaps background road OSM 60197784
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/625848056 route=4159.5m elevation=2.53m samples=1 overlaps background road OSM 21436162
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/625848064 route=4157.6m elevation=2.44m samples=2 overlaps background road OSM 21436162
+[SceneryInspect] vegetation ground overlay suppressed: area OSM way/710779787 route=4122.2m elevation=2.35m samples=1 overlaps background road OSM 19782029
+[VelodromeRideScreenReview] PASS: track to road transition resets activity mode and environment
+[VelodromeRideScreenReview] PASS: velodrome timing HUD is absent on the road
+[VelodromeRideScreenReview] PASS: road environment rebuild restores its traffic layer after track riding
+[VelodromeRideScreenReview] PASS: 255 production assertions; screenshots and motion samples=D:\wodra_dev\temp\godot-48-velodrome-isolated\Temp\WodraVelodromeRideScreenReview
+WARNING: 1 RID of type "Canvas" was leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2690)
+WARNING: 10 RIDs of type "CanvasItem" were leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2692)
+ERROR: 1 RID allocations of type 'N5GLES312LightStorage11ShadowAtlasE' were leaked at exit.
+ERROR: 1 RID allocations of type 'N5GLES312RenderTargetE' were leaked at exit.
+ERROR: 19 RID allocations of type 'N5GLES37TextureE' were leaked at exit.
+ERROR: Texture with GL ID of 22: leaked 760 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 27: leaked 4092 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 33: leaked 4092 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 56: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 57: leaked 1364 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 65: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 66: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 67: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 68: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 69: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 58: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 59: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 72: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 73: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 74: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 91: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 92: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: 1 RID allocations of type 'N16RendererViewport8ViewportE' were leaked at exit.
+ERROR: 59 RID allocations of type 'PN18TextServerAdvanced22ShapedTextDataAdvancedE' were leaked at exit.
+ERROR: 1 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

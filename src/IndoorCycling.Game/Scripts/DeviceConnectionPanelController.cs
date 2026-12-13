@@ -150,6 +150,7 @@ public partial class DeviceConnectionPanelController : Control
 
 	public override void _Ready()
 	{
+		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
 		_trainerDebugEventHandler = evt => GameLogger.Log("trainer_event", evt);
 		_rideSessionNode = GetNodeOrNull<RideSessionNode>("../RideSessionNode");
 		_hudController = GetNodeOrNull<Control>("../HudController");

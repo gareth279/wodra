@@ -33,6 +33,8 @@ public partial class GameBootstrap : Node
 	public static VelopackUpdateService? UpdateService { get; private set; }
 	public static bool DebugModeEnabled => Settings?.DebugModeEnabled == true;
 	public static IRideHistoryRepository? RideHistory { get; private set; }
+	public static bool UserDataIsolationRejected { get; private set; }
+	public static bool PackagedXcAssetsSmokeMode { get; private set; }
 	public static int TrainerDifficultyPercent => TrainerDifficultyPolicy.Normalize(
 		_persistentRider?.TrainerDifficultyPercent ?? TrainerDifficultyPolicy.DefaultPercent);
 	private static RiderProfileRecord? _persistentRider;
@@ -45,29 +47,43 @@ public partial class GameBootstrap : Node
 
 	public static SessionMode Mode { get; private set; } = SessionMode.None;
 	public static string? FitReplayPath { get; private set; }
+	private bool _userDataIsolationRejected;
 
-	public override void _Ready()
+	public override void _EnterTree()
 	{
-		// Release smoke runs must prove the resolved Godot profile is disposable
-		// before even settings, diagnostics, migration, or history code can run.
+		// Validate the disposable user-data root before GameBootstrap can initialize
+		// settings, diagnostics, migration, or ride-history services in _Ready().
 		var userArguments = OS.GetCmdlineUserArgs();
+		PackagedXcAssetsSmokeMode = userArguments.Contains("--packaged-xc-assets-smoke");
 		if (!UserDataIsolationGuard.TryReadRequiredRoot(userArguments, out var requiredUserDataRoot, out var isolationError))
 		{
-			GD.PushError($"USER DATA ISOLATION FAILED: {isolationError}");
-			System.Environment.Exit(41);
+			RejectUserDataIsolation(isolationError);
 			return;
 		}
-		var userDataDirectory = OS.GetUserDataDir();
 		if (requiredUserDataRoot is not null)
 		{
+			var userDataDirectory = OS.GetUserDataDir();
 			if (!UserDataIsolationGuard.IsInsideRequiredRoot(userDataDirectory, requiredUserDataRoot))
 			{
-				GD.PushError("USER DATA ISOLATION FAILED: Godot resolved user:// outside the required disposable test directory.");
-				System.Environment.Exit(41);
+				RejectUserDataIsolation("Godot resolved user:// outside the required disposable test directory.");
 				return;
 			}
 			GD.Print($"USER DATA ISOLATION VERIFIED: user:// = {userDataDirectory}");
 		}
+	}
+
+	private void RejectUserDataIsolation(string reason)
+	{
+		GD.PushError($"USER DATA ISOLATION FAILED: {reason}");
+		_userDataIsolationRejected = true;
+		UserDataIsolationRejected = true;
+	}
+
+	public override void _Ready()
+	{
+		if (_userDataIsolationRejected) return;
+		var userArguments = OS.GetCmdlineUserArgs();
+		var userDataDirectory = OS.GetUserDataDir();
 
 		// The packaged-route smoke is dispatched through Wodra.exe's actual main
 		// scene. Release templates may disable --scene path overrides, so the

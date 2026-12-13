@@ -5,6 +5,8 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $publisher = Get-Content -LiteralPath (Join-Path $repoRoot 'publish.ps1') -Raw
 $bootstrap = Get-Content -LiteralPath (Join-Path $repoRoot 'src\IndoorCycling.Game\Scripts\GameBootstrap.cs') -Raw
 $guard = Get-Content -LiteralPath (Join-Path $repoRoot 'src\IndoorCycling.Game\Scripts\UserDataIsolationGuard.cs') -Raw
+$xcSmoke = Get-Content -LiteralPath (Join-Path $repoRoot 'src\IndoorCycling.Game\Tests\PackagedXcRouteAssetsSmokeTest.cs') -Raw
+$zeroExitCount = [regex]::Matches($publisher, 'AllowedExitCodes @\(0\)').Count
 
 if ($publisher -notmatch "PublisherSmokeIsolation\.ps1" -or
     $publisher -notmatch "New-WodraSmokeIsolation" -or
@@ -12,11 +14,15 @@ if ($publisher -notmatch "PublisherSmokeIsolation\.ps1" -or
     $publisher -notmatch '--packaged-xc-assets-smoke' -or
     $publisher -match "'--scene'" -or
     $publisher -notmatch "--require-userdata-under" -or
-    $publisher -notmatch "AllowedExitCodes @\(41\)" -or
-    $publisher -notmatch "AllowedExitCodes @\(0, -1073740791\)" -or
-    $publisher -notmatch '\$routeSmoke\.ExitCode -notin @\(0, -1073740791\)' -or
+    $zeroExitCount -lt 2 -or
+    $publisher -notmatch '\$routeSmoke\.ExitCode -ne 0' -or
     $publisher -notmatch 'routeSmokeOutput -notmatch.*PackagedXcRouteAssetsSmoke') {
     throw 'The extracted-app publisher smoke no longer establishes and verifies disposable user-data isolation.'
+}
+if ($xcSmoke -notmatch 'CallDeferred\(nameof\(QuitAfterSmoke\), 0\)' -or
+    $xcSmoke -notmatch 'GetTree\(\)\.Quit\(exitCode\)' -or
+    $xcSmoke -match 'Environment\.Exit\(') {
+    throw 'Packaged XC smoke must quit through the Godot scene tree after the smoke callback returns.'
 }
 $tokens = $null
 $parseErrors = $null
@@ -27,11 +33,16 @@ $settingsIndex = $bootstrap.IndexOf('AppSettings.LoadOrCreate()', [StringCompari
 $historyIndex = $bootstrap.IndexOf('new SqliteRideHistoryRepository', [StringComparison]::Ordinal)
 $guardIndex = $bootstrap.IndexOf('UserDataIsolationGuard.TryReadRequiredRoot', [StringComparison]::Ordinal)
 $userDataIndex = $bootstrap.IndexOf('OS.GetUserDataDir()', $guardIndex, [StringComparison]::Ordinal)
-$packagedSmokeIndex = $bootstrap.IndexOf('--packaged-xc-assets-smoke', [StringComparison]::Ordinal)
+$packagedSmokeIndex = $bootstrap.IndexOf('if (userArguments.Contains("--packaged-xc-assets-smoke"))', [StringComparison]::Ordinal)
+$packagedSmokeModeIndex = $bootstrap.IndexOf('PackagedXcAssetsSmokeMode = userArguments.Contains("--packaged-xc-assets-smoke")', [StringComparison]::Ordinal)
 if ($guardIndex -lt 0 -or $settingsIndex -le $guardIndex -or $historyIndex -le $guardIndex -or
     $userDataIndex -lt $guardIndex -or $userDataIndex -gt $settingsIndex -or
     $packagedSmokeIndex -le $userDataIndex -or $packagedSmokeIndex -ge $settingsIndex -or
-    $bootstrap -notmatch 'Environment\.Exit\(41\)') {
+    $packagedSmokeModeIndex -lt 0 -or $packagedSmokeModeIndex -ge $guardIndex -or
+    $bootstrap -notmatch 'RejectUserDataIsolation\(string reason\)' -or
+    $bootstrap -notmatch '_userDataIsolationRejected = true;' -or
+    $bootstrap -notmatch 'if \(_userDataIsolationRejected\) return;' -or
+    $bootstrap -match 'Environment\.Exit\(') {
     throw 'The user-data guard and packaged XC smoke dispatch must precede settings/history initialization.'
 }
 if ($guard -notmatch 'RequiredRootArgument' -or $guard -notmatch 'PathComparison' -or
@@ -98,4 +109,4 @@ finally {
 }
 
 Write-Output 'PASS: extracted-app smoke uses unique disposable APPDATA/LOCALAPPDATA/TEMP and restores the publisher environment'
-Write-Output 'PASS: packaged startup requires and verifies separator-bounded user:// containment before settings/history services'
+Write-Output 'PASS: packaged startup rejects an out-of-root user:// before settings/history services without forcing process exit inside a Godot callback'

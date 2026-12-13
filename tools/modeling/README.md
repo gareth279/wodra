@@ -20,7 +20,7 @@ optional helmet stay intact. Natural movement takes priority over polygon count.
 - Blender 5.2.2 LTS, available as `blender.exe` on `PATH` or through `BLENDER_PATH`.
 - MPFB 2.0.18, installed in Blender 5.2's persistent `user_default` extension
   repository at `%APPDATA%\Blender Foundation\Blender\5.2\extensions\user_default\mpfb`.
-- Godot 4.6.2 .NET.
+- Godot 4.8 .NET, resolved through `tools/Enter-WodraDevelopmentEnvironment.ps1`.
 - FFmpeg 9.0.2 (`Gyan.FFmpeg.Shared`) for encoding the Blender PNG sequence.
 
 Install the reviewed FFmpeg package with:

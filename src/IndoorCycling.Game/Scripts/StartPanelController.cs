@@ -89,6 +89,7 @@ public partial class StartPanelController : Control
 
 	public override void _Ready()
 	{
+		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
 		_rideSessionNode = GetNodeOrNull<RideSessionNode>("../RideSessionNode");
 		_companionClient = new CompanionRelayClient { Name = "CompanionRelayClient" };
 		AddChild(_companionClient);

@@ -49,8 +49,10 @@ jobs:
           git checkout --detach "refs/tags/$env:RELEASE_TAG"
           if ($LASTEXITCODE -ne 0) { throw 'Could not check out the selected tag.' }
           if ((dotnet --version).Trim() -ne '10.0.204') { throw 'Release runner did not install .NET SDK 10.0.204.' }
-          $godot = 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe'
-          if (-not (Test-Path $godot)) { throw 'Pinned Godot 4.6.2 .NET editor is missing from this release runner.' }
+          $godot = 'C:\Tools\Godot\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
+          if (-not (Test-Path $godot)) { throw 'Pinned Godot 4.8 .NET editor is missing from this release runner.' }
+          $godotVersion = (& $godot --version).Trim()
+          if ($LASTEXITCODE -ne 0 -or $godotVersion -notmatch '^4\.8\.stable\.mono\.official\.') { throw "Unexpected Godot release toolchain: $godotVersion" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Wodra\EOS-SDK\SDK\Bin\EOSSDK-Win64-Shipping.dll")) { throw 'Licensed EOS SDK is not provisioned for the release runner.' }
           if (-not (Test-Path "$env:LOCALAPPDATA\Wodra\eos-client.json")) { throw 'Approved Wodra Player EOS client config is not provisioned for the release runner.' }
           "PUBLISH_ROOT=$env:RUNNER_TEMP\Wodra-alpha-release" | Out-File -FilePath $env:GITHUB_ENV -Append
