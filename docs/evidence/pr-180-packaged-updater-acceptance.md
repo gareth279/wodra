@@ -1,6 +1,6 @@
 # PR #180 packaged updater acceptance
 
-Run on Windows against source commit `fd8285ce3b6de67b04ac3d4a7bd55b71c83bfe0b`.
+Earlier runs below were performed on Windows against source commit `fd8285ce3b6de67b04ac3d4a7bd55b71c83bfe0b`. The reconciliation follow-up was performed against `cef7fc38fcf72fd48dc6e3ca799ae7b1a477317a` on 2026-12-13.
 
 ## Scope and environment
 
@@ -60,3 +60,34 @@ No fresh-install screenshots or runtime logs were captured because the installer
 ## Merge assessment
 
 The packaged channel-switching, update, restart, downgrade-prevention, migration, local-feed separation, staged-update safety, and isolated rider-profile scenarios above passed. The specifically requested fresh Stable Setup acceptance remains outstanding and must be run in a separate disposable Windows profile/VM before packaged acceptance is complete. No release has been published.
+
+## Reconciled build follow-up — 2026-12-13
+
+This follow-up supersedes the earlier “fresh Stable Setup is not yet verified” statements above. It used the reconciled branch build at `cef7fc38fcf72fd48dc6e3ca799ae7b1a477317a`, Godot 4.6.2, local disposable feeds under `D:\wodra_dev\temp\pr-180-packages`, and isolated install/profile roots under `D:\wodra_dev\temp\pr-180-fresh-stable-final` and `D:\wodra_dev\temp\pr-180-fresh-alpha-final`. The build enabled the local-feed test switch and included the locally configured EOS packaging inputs. Nothing was published or uploaded.
+
+| Scenario | Result |
+|---|---|
+| Fresh Stable Setup | Pass. Real `Wodra-stable-Setup.exe` installed into the isolated Stable root. `sq.version` identified `0.1.0`, channel `stable`; isolated `settings.json` persisted `UpdateChannel: stable`. The app queried the local Stable feed and completed with no newer candidate. |
+| Fresh Alpha Setup | Pass. Real Alpha Setup installed `0.1.1-alpha.1` into its isolated root. First-run `settings.json` persisted `UpdateChannel: alpha` and runtime logs recorded an Alpha feed check. |
+| Packaged Alpha update | Pass. The installed Alpha 0.1.1-alpha.1 app discovered Alpha 0.1.1-alpha.2 from its local Alpha feed, downloaded and staged it, applied via Velopack, restarted, and reported 0.1.1-alpha.2. The isolated `PR180 Test Rider (Test)` profile remained present after restart. |
+| Simulated active ride | Pass for ride continuity. With Alpha 0.1.1-alpha.2 installed and Alpha 0.1.1-alpha.3 available, the actual packaged app started a dummy-trainer test ride, recorded 227 samples over 3:49, and returned to route selection after ending the ride. The in-ride menu and Settings contained no update/apply control; the app did not interrupt or apply Alpha.3 during that ride. This does not test a physical trainer. The generated FIT recording is retained under `D:\wodra_dev\temp\pr-180-fresh-alpha-final\rides`. |
+| Existing install side effects | Recovered and checked. The test Setup's shared per-user uninstall registration was restored from the captured Stable 0.1.0 registry export; the existing Start Menu and OneDrive Desktop shortcuts point to `C:\Users\garet\AppData\Local\Wodra\Wodra.exe`. The pre-existing app files/profile were not used for test runs. |
+
+Current reconciled package SHA-256 values:
+
+| Artifact | SHA-256 |
+|---|---|
+| Stable 0.1.0 full package | `FA7B3D9EC3CC46F2A96C7E8A52C64AF23750577507C6FD1BDD3C123E90BB8D13` |
+| Stable Setup | `D836DD9709B2C454EEBB9E135A9165931ABCD03DF6BC96C73A9E58FB97D03296` |
+| Alpha 0.1.1-alpha.1 full package | `332022D670D685297FAFFBEF0BA73BDA81111F9CCE7764AC76F8D94E2E02DFEB` |
+| Alpha Setup | `438ADBA996C187B080E143FB573DE9BAFF9B1E55CD00CDD8F75C1E26AD2C072F` |
+| Alpha 0.1.1-alpha.2 full package | `14D7CA9FC48330A3928B072E014CB3F285CD467DF8B9D3F3549CF2618C262B29` |
+| Alpha 0.1.1-alpha.3 full package | `D678BD0E23F25E498A325C7054F2D6EC4A6FFB0A493D6C5221D9A70C8F83A5B0` |
+
+The runtime logs in the isolated Alpha profile include `update_available` for `0.1.1-alpha.2`, `update_download_started`, `update_download_staged`, `update_apply_started`, followed by a new `logger_started` session at `0.1.1-alpha.2`. The later ride session logged Alpha.3 as available before the ride began. The log's original FIT path was under the owner's Documents folder because the isolated profile inherited the default recording destination; the exact test file was moved into the D: evidence root immediately after finalization. No other file in Documents was moved.
+
+The package payloads were built locally and verified with the official publisher workflow, including executable startup smoke, Velopack package/feed validation, route payload checks, and local update-feed behavior. These results do not claim production signing or a public EOS release. No GitHub release, tag, Stable promotion, or production publisher invocation occurred.
+
+## Updated merge assessment
+
+Fresh Stable Setup and Alpha Setup behavior are now verified on the reconciled packaged build, and the packaged Alpha-to-Alpha apply/restart/profile-preservation flow passed. The simulated ride remained active without an in-ride update/apply control. The previously listed separate physical trainer, heart-rate/steering device, Strava, multiplayer-service, production signing/EOS, and protected-runner checks remain outside this channel integration acceptance. No release has been published.
