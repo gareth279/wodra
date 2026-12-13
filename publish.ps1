@@ -27,7 +27,7 @@ $repoPrefix = $RepoDir.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorC
 $DevRoot = $env:WODRA_DEV_ROOT
 if ([string]::IsNullOrWhiteSpace($DevRoot)) {
     $candidate = Split-Path -Parent $RepoDir
-    while ($candidate -and -not (Test-Path -LiteralPath (Join-Path $candidate 'toolchains\Godot-4.6.2'))) {
+    while ($candidate -and -not (Test-Path -LiteralPath (Join-Path $candidate 'toolchains\Godot-4.8'))) {
         $candidate = Split-Path -Parent $candidate
     }
     $DevRoot = if ($candidate) { $candidate } else { Split-Path -Parent $RepoDir }
@@ -37,7 +37,7 @@ $GodotProjectDir = Join-Path $RepoDir 'src\IndoorCycling.Game'
 $Solution = Join-Path $RepoDir 'wodra.sln'
 $Godot = if ([string]::IsNullOrWhiteSpace($GodotPath)) {
     if ([string]::IsNullOrWhiteSpace($env:GODOT_PATH)) {
-        Join-Path $DevRoot 'toolchains\Godot-4.6.2\Godot_v4.6.2-stable_mono_win64_console.exe'
+        Join-Path $DevRoot 'toolchains\Godot-4.8\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
     } else { [System.IO.Path]::GetFullPath($env:GODOT_PATH) }
 } else { [System.IO.Path]::GetFullPath($GodotPath) }
 $EosSdkRoot = if ([string]::IsNullOrWhiteSpace($env:EOS_SDK_ROOT)) {
@@ -426,7 +426,7 @@ try {
     $godotVersionResult = Invoke-TrackedProcess -FilePath $Godot -ArgumentList @('--version') `
         -WorkingDirectory $GodotProjectDir -LogPath (Join-Path $workRoot 'godot-version.log') `
         -TimeoutSeconds 20 -Label 'Godot version detection'
-    $versionMatch = [regex]::Match($godotVersionResult.StdOut, '(\d+\.\d+\.\d+)\.stable\.mono')
+    $versionMatch = [regex]::Match($godotVersionResult.StdOut, '(\d+\.\d+(?:\.\d+)?)\.stable\.mono')
     if (-not $versionMatch.Success) { throw 'Could not identify the installed Godot .NET release-template version.' }
     $templateCandidates = @()
     if (-not [string]::IsNullOrWhiteSpace($env:WODRA_EXPORT_TEMPLATES)) {
@@ -574,11 +574,11 @@ try {
     Set-WodraExecutableIcon $ExePath (Join-Path $GodotProjectDir 'Assets\Branding\wodra.ico')
     Complete-Phase
 
-    # Godot 4.6.2 may report the managed export hook as failed after its
+    # Godot may report the managed export hook as failed after its
     # dotnet-publish subprocess has completed. Always make the managed runtime
     # handoff explicit and fresh instead of accepting cached files from .godot.
     if (Select-String -LiteralPath $exportLog -Pattern 'Export \.NET Project: Failed to build project' -Quiet) {
-        Write-Warning 'Godot reported its known managed export-hook error during pack export; the release template is staged separately, and a fresh explicit dotnet publish plus extracted-game smoke test validates the managed runtime.'
+        Write-Warning 'Godot reported a managed export-hook error during pack export; the release template is staged separately, and a fresh explicit dotnet publish plus extracted-game smoke test validates the managed runtime.'
     }
     if (Test-Path -LiteralPath $ManagedDataDir) {
         Remove-Item -LiteralPath $ManagedDataDir -Recurse -Force
@@ -669,7 +669,8 @@ try {
 
             # Deliberately give the packaged app a wrong expected root once.
             # It must reject user:// before settings, diagnostics, migration,
-            # or history services can initialize.
+            # or history services can initialize. --quit-after bounds the
+            # negative smoke; do not force process exit inside a Godot callback.
             $rejectedRoot = Join-Path $smokeIsolation.Root 'wrong-expected-root'
             $rejected = Invoke-WithWodraSmokeIsolation -Isolation $smokeIsolation -Action {
                 param($isolation)
@@ -677,12 +678,12 @@ try {
                     -ArgumentList @('--headless', '--quit-after', '2', '--log-file', $rejectedSmokeLog, '--',
                         '--layout-smoke-test', '--require-userdata-under', $rejectedRoot) `
                     -WorkingDirectory $extractDir -LogPath (Join-Path $workRoot "smoke-isolation-reject-$safeVersion.log") `
-                    -TimeoutSeconds 45 -Label 'Extracted Wodra isolation rejection test' -AllowedExitCodes @(41) `
+                    -TimeoutSeconds 45 -Label 'Extracted Wodra isolation rejection test' -AllowedExitCodes @(0) `
                     -RemoveEnvironmentVariables $smokeEnvironment
             }
             $rejectedEngineLog = if (Test-Path -LiteralPath $rejectedSmokeLog) { Get-Content -LiteralPath $rejectedSmokeLog -Raw } else { '' }
             $rejectedOutput = [string]$rejected.StdOut + [string]$rejected.StdErr + [string]$rejectedEngineLog
-            if ($rejected.ExitCode -ne 41 -or $rejectedOutput -notmatch 'USER DATA ISOLATION FAILED' -or
+            if ($rejected.ExitCode -ne 0 -or $rejectedOutput -notmatch 'USER DATA ISOLATION FAILED' -or
                 $rejectedOutput -match 'GameBootstrap initialised|logger_started|ride_history_startup') {
                 throw 'Packaged Wodra did not reject an out-of-root user:// before bootstrap services initialized.'
             }
@@ -722,14 +723,14 @@ try {
                         '--require-userdata-under', $isolation.UserDataRoot, '--packaged-xc-assets-smoke') `
                     -WorkingDirectory $extractDir -LogPath (Join-Path $workRoot "packaged-xc-process-$safeVersion.log") `
                     -TimeoutSeconds 45 -Label 'Extracted Wodra packaged XC asset smoke test' `
-                    -AllowedExitCodes @(0, -1073740791) -RemoveEnvironmentVariables $smokeEnvironment
+                    -AllowedExitCodes @(0) -RemoveEnvironmentVariables $smokeEnvironment
             }
             $routeSmokeEngineLog = if (Test-Path -LiteralPath $routeSmokeLog) {
                 Get-Content -LiteralPath $routeSmokeLog -Raw
             } else { '' }
             $routeSmokeOutput = [string]$routeSmoke.StdOut + [string]$routeSmoke.StdErr + [string]$routeSmokeEngineLog
             $routeIsolationMatch = [regex]::Match($routeSmokeOutput, 'USER DATA ISOLATION VERIFIED: user:// = (.+)')
-            if ($routeSmoke.ExitCode -notin @(0, -1073740791) -or
+            if ($routeSmoke.ExitCode -ne 0 -or
                 $routeSmokeOutput -notmatch '\[PackagedXcRouteAssetsSmoke\] PASS:' -or
                 $routeSmokeOutput -match '\[PackagedXcRouteAssetsSmoke\] FAIL:|SCRIPT ERROR:' -or
                 -not $routeIsolationMatch.Success -or

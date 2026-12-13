@@ -164,6 +164,7 @@ public partial class RideWorldView : Node3D
 
     public override void _Ready()
     {
+		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
         _session = GetNode<RideSessionNode>("../RideSessionNode");
         _rideMenuPanel = GetNodeOrNull<RideMenuPanelController>("../RideMenuPanel");
         _hudController = GetNodeOrNull<HudController>("../HudController");

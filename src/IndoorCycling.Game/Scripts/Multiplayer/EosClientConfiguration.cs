@@ -20,8 +20,8 @@ public sealed record EosClientConfiguration(string ProductId, string SandboxId, 
 	};
 
 	public IReadOnlyList<string> MissingVariables => Fields
-		.Where(field => string.IsNullOrWhiteSpace(field.Read(this)))
-		.Select(field => field.EnvironmentName)
+		.Where(configField => string.IsNullOrWhiteSpace(configField.Read(this)))
+		.Select(configField => configField.EnvironmentName)
 		.ToArray();
 	public bool IsConfigured => LoadError is null && MissingVariables.Count == 0;
 	public bool IsInvalid => LoadError is not null;

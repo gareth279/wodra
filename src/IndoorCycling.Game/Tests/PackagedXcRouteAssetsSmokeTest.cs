@@ -60,14 +60,14 @@ public partial class PackagedXcRouteAssetsSmokeTest : Node
                 throw new InvalidDataException("The portable XC route-points sidecar does not match its manifest geometry.");
 
             GD.Print($"[PackagedXcRouteAssetsSmoke] PASS: extracted Wodra.exe loaded XC route geometry, manifest, {terrain.Chunks.Length} terrain chunks, {vegetation.Trees.Count} trees, and {features.Features.Length} line choices.");
-            // This validator is launched through the production main scene. Direct process exit
-            // avoids unrelated scene teardown touching partially initialized UI nodes.
-            System.Environment.Exit(0);
+            CallDeferred(nameof(QuitAfterSmoke), 0);
         }
         catch (Exception error)
         {
             GD.PushError($"[PackagedXcRouteAssetsSmoke] FAIL: {error}");
-            System.Environment.Exit(1);
+            CallDeferred(nameof(QuitAfterSmoke), 1);
         }
     }
+
+    private void QuitAfterSmoke(int exitCode) => GetTree().Quit(exitCode);
 }

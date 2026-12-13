@@ -848,7 +848,11 @@ public partial class HudController : Control
 		{
 			var minimum = _topHudPanel.GetCombinedMinimumSize();
 			if (Math.Abs(_topHudPanel.Size.Y - minimum.Y) > 1)
+			{
+				var position = _topHudPanel.Position;
 				_topHudPanel.Size = new Vector2(_topHudPanel.Size.X, minimum.Y);
+				_topHudPanel.Position = position;
+			}
 			if (_topHudPanel.Visible) topHudBottom = _topHudPanel.Position.Y + _topHudPanel.Size.Y;
 		}
 		ResizeBottomHudLane();

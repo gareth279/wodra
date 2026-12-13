@@ -3,16 +3,16 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $devRoot = Split-Path -Parent $repoRoot
-while ($devRoot -and -not (Test-Path -LiteralPath (Join-Path $devRoot 'toolchains\Godot-4.6.2'))) {
+while ($devRoot -and -not (Test-Path -LiteralPath (Join-Path $devRoot 'toolchains\Godot-4.8'))) {
     $devRoot = Split-Path -Parent $devRoot
 }
 if (-not $devRoot) {
-    throw 'Could not find the Wodra development root containing toolchains\Godot-4.6.2.'
+    throw 'Could not find the Wodra development root containing toolchains\Godot-4.8.'
 }
 $env:WODRA_DEV_ROOT = $devRoot
 
-$godot = Join-Path $devRoot 'toolchains\Godot-4.6.2\Godot_v4.6.2-stable_mono_win64_console.exe'
-$godotEditor = Join-Path $devRoot 'toolchains\Godot-4.6.2\Godot_v4.6.2-stable_mono_win64.exe'
+$godot = Join-Path $devRoot 'toolchains\Godot-4.8\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64_console.exe'
+$godotEditor = Join-Path $devRoot 'toolchains\Godot-4.8\Godot_v4.8-stable_mono_win64\Godot_v4.8-stable_mono_win64.exe'
 $eosSdk = Join-Path $devRoot 'toolchains\EOS-SDK'
 $eosConfig = Join-Path $devRoot 'config\eos-client.json'
 foreach ($required in @($godot, $godotEditor)) {
@@ -30,12 +30,14 @@ $localDotnetHome = Join-Path $devRoot '.dotnet'
 $localNugetRoot = Join-Path $devRoot '.nuget'
 $localTempRoot = Join-Path $devRoot 'temp'
 $localAppData = Join-Path $devRoot 'userdata\Local'
-New-Item -ItemType Directory -Path $localDotnetHome, $localNugetRoot, $localTempRoot, $localAppData -Force | Out-Null
+$localRoamingAppData = Join-Path $devRoot 'userdata\Roaming'
+New-Item -ItemType Directory -Path $localDotnetHome, $localNugetRoot, $localTempRoot, $localAppData, $localRoamingAppData -Force | Out-Null
 
 $env:DOTNET_CLI_HOME = $localDotnetHome
 $env:NUGET_PACKAGES = (Join-Path $localNugetRoot 'packages') + [System.IO.Path]::DirectorySeparatorChar
 $env:NUGET_HTTP_CACHE_PATH = Join-Path $localNugetRoot 'http-cache'
 $env:LOCALAPPDATA = $localAppData
+$env:APPDATA = $localRoamingAppData
 $env:TEMP = $localTempRoot
 $env:TMP = $localTempRoot
 $env:GODOT_PATH = $godot

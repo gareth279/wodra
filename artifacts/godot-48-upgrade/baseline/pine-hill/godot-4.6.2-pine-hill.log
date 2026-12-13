@@ -1,0 +1,259 @@
+Godot Engine v4.6.2.stable.mono.official.71f334935 - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 582.67 - Compatibility - Using Device: NVIDIA - Quadro P620
+
+Wodra log: D:/wodra_dev/temp/godot-48-pine-isolated/Roaming/Godot/app_userdata/Wodra/logs\wodra-20261213-215319-fe9890e8516343c19b8460cd982e0402.jsonl
+GameBootstrap initialised.
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[CameraInspect] RideWorldView ready node=/root/PineHillRideScreenReviewTest/Control/RideWorldView visible=False inputProcessing=True debugBuild=true assembly=1.0.0.0 mvid=19c6d859-cbf1-4412-bf56-5d575863b2f9 loadedPath='' debugDll=D:/wodra_dev/worktrees/upgrade-godot-4.8/src/IndoorCycling.Game/.godot/mono/temp/bin/Debug/IndoorCycling.Game.dll debugDllModifiedUtc=2026-12-13T08:45:53.0983726Z camera=/root/PineHillRideScreenReviewTest/Control/RideWorldView/ChaseCamera initial=GameplayRefined current=(0, 0, 0)
+Configured fake trainer mode.
+[PineHillRideScreenReview] PASS: catalogue, route preview and elevation profile select the same package
+[PineHillRideScreenReview] PASS: production catalogue exposes an enabled Start Ride action
+Trainer ride session started.
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[Cyclist GLB] PedalCycle selected=PedalCycle bilateralFootKeys=89/89; candidates=PedalCycle:89/89,PedalCycle_001:1/1
+[Cyclist GLB] Skeleton bones=181 animation=PedalCycle length=3.014s
+[Cyclist GLB] removed obsolete projected garment decoration RiderJerseyCollar; fitted shells replace it.
+[Cyclist GLB] removed obsolete projected garment decoration RiderRoadKitDetails; fitted shells replace it.
+[RiderGarments] bib-short mask contours: n=92,center=(5.790397E-09, 1.2166076, 0.2345885),x=-0.123..0.123,y=1.216..1.218; n=44,center=(0.099634536, 0.9127474, 0.23719701),x=0.029..0.169,y=0.908..0.916; n=44,center=(-0.09963953, 0.91274816, 0.23719902),x=-0.169..-0.029,y=0.908..0.916
+[RiderGarments] neck01 plane contours: n=100,center=(-1.3072789E-06, 1.4019014, 0.032431576),residual=0.021m,radius=0.062m; neck01=(-3.9940483E-15, 1.401902, 0.011757053), neck02=(0.00015078814, 1.4236475, 0.019911889), head=(-2.3283064E-08, 1.4937912, 0.04772841)
+[RiderGarments] short-sleeve mask contours: n=110,center=(1.7198988E-06, 1.58924, 0.23874705); n=40,center=(0.2643444, 1.3865415, 0.2506488); n=92,center=(-2.9559368E-09, 1.2137045, 0.2341165); n=40,center=(-0.26434442, 1.3865411, 0.2506486); selected=2
+[RiderGarments] generated jersey=3453 fabric triangles, fitted-neckline=no-raised-band, sleeve-hems=160, zipTriangles=62; bib-shorts=1718 fabric triangles, grippers=176; neck contour residual=0.021m, radius=0.062m; bikeForwardLocal=(-8.742278E-08, 0, 1).
+[Cyclist GLB] replaced only bib shorts with Blender centreline correction; surfaces=1; baseline Alpha.90 jersey builder retained.
+[Cyclist GLB] Human outfit shader applied to 1/2 surfaces; eye material remains separate.
+[Cyclist GLB] baseline Alpha.90 jersey and Blender-corrected bib shorts use the production Human Skin and skeleton.
+[Cyclist GLB] rigid supplied helmet attached to head; front=-Z/up=+Y, local fit offset=(0, -0.01, 0), legacy parts hidden=1
+[Cyclist GLB] helmet fit reference: weighted head center=(1.6677099E-05, 1.7226509, 0.17148818), legacy shell center=(-6.0465187E-05, 1.7987255, 0.23751995), delta=(-7.7142286E-05, 0.0760746, 0.06603177)
+[Cyclist GLB] Runtime model bounds: (0.48736036, 1.1510788, 1.6582773); meshes inspected: 18; non-unit scales: 0; largest mesh: WodraCyclist2/WodraCyclist/BicycleModel/RoadBikeStatic (1.08 m)
+[RoadCorridor] building overlaps background street osm=983386952 streetOsm=1240328629 route=pine-hill-test clearance=-0.03m (retained)
+[RoadCorridor] building overlaps background street osm=983389033 streetOsm=1240334153 route=pine-hill-test clearance=-0.01m (retained)
+[RoadCorridor] building overlaps background street osm=983389904 streetOsm=1240334171 route=pine-hill-test clearance=-1.08m (retained)
+[RoadCorridor] building overlaps background street osm=983392440 streetOsm=1240334175 route=pine-hill-test clearance=-0.51m (retained)
+[RoadCorridor] building overlaps background street osm=983388625 streetOsm=1240334148 route=pine-hill-test clearance=-0.32m (retained)
+[RoadCorridor] building overlaps background street osm=983386980 streetOsm=1240334175 route=pine-hill-test clearance=-0.46m (retained)
+Buildings visual: loaded=350 corridorSuppressed=0 authoredSceneSuppressed=7 detailed=268 pitchedRoofs=350 triangles=17809 facade=4532 roof=2303 windows=10566 chunks=4 meshInstances=4 surfaces=16 sharedMaterials=5 buildMs=309.8
+[RoadCorridor] tree trunk relocated source=generated osm=571263157 route=pine-hill-test chainage=1132.4 source=(29.61,0.42)m visual=(29.61,-1.33)m clearance=0.32m
+[RoadCorridor] authored scenery detected=16 relocated=16 unresolved=0
+[RoadCorridor] feature=118-left-garden-tree type=broadleaf-tree chainage=117.77 sourceLateral=-8.00m visualLateral=-11.23m clearance=0.52m status=corrected
+[RoadCorridor] feature=395-right-hedge type=hedge chainage=315.21 sourceLateral=2.42m visualLateral=14.92m clearance=0.25m status=corrected
+[RoadCorridor] feature=395-power-pole type=utility-pole chainage=306.69 sourceLateral=-3.50m visualLateral=-3.50m clearance=0.29m status=corrected
+[RoadCorridor] feature=307-right-trimmed-hedge type=hedge chainage=306.63 sourceLateral=5.60m visualLateral=9.49m clearance=1.06m status=corrected
+[RoadCorridor] feature=307-left-front-garden-tree type=broadleaf-tree chainage=306.63 sourceLateral=-8.50m visualLateral=-8.50m clearance=0.53m status=corrected
+[RoadCorridor] feature=391-right-mature-tree type=broadleaf-tree chainage=390.65 sourceLateral=8.80m visualLateral=11.25m clearance=0.32m status=corrected
+[RoadCorridor] feature=645-right-garden-tree type=broadleaf-tree chainage=645.43 sourceLateral=9.00m visualLateral=11.31m clearance=0.39m status=corrected
+[RoadCorridor] feature=775-property-hedge type=shrub chainage=673.87 sourceLateral=-11.13m visualLateral=-13.44m clearance=0.49m status=corrected
+[RoadCorridor] feature=775-roadside-pole type=utility-pole chainage=678.39 sourceLateral=-7.56m visualLateral=-7.56m clearance=0.34m status=corrected
+[RoadCorridor] feature=740-left-garden-tree type=broadleaf-tree chainage=739.85 sourceLateral=-8.50m visualLateral=-11.50m clearance=0.30m status=corrected
+[RoadCorridor] feature=772-right-trimmed-hedge type=hedge chainage=772.01 sourceLateral=5.50m visualLateral=15.50m clearance=0.36m status=corrected
+[RoadCorridor] feature=772-right-garden-tree type=broadleaf-tree chainage=772.01 sourceLateral=9.00m visualLateral=9.00m clearance=0.41m status=corrected
+[RoadCorridor] feature=886-right-conifer type=conifer-tree chainage=886.48 sourceLateral=8.50m visualLateral=11.27m clearance=0.32m status=corrected
+[RoadCorridor] feature=907-right-weathered-fence type=timber-fence chainage=907.44 sourceLateral=5.00m visualLateral=16.00m clearance=0.25m status=corrected
+[RoadCorridor] feature=907-right-conifer type=conifer-tree chainage=907.44 sourceLateral=8.50m visualLateral=8.50m clearance=0.73m status=corrected
+[RoadCorridor] feature=254-right-mature-tree type=broadleaf-tree chainage=253.97 sourceLateral=9.00m visualLateral=12.50m clearance=0.33m status=corrected
+Video-authored route scene: route=pine-hill-test observations=44 visible=12 assets=3/23 meshInstances fences=1 roadMarkings=6 mappedTreesSuppressed=3
+[CameraInspect] ride active route=pine-hill-test node=/root/PineHillRideScreenReviewTest/Control/RideWorldView visible=True inputProcessing=True mode=GameplayRefined camera=/root/PineHillRideScreenReviewTest/Control/RideWorldView/ChaseCamera
+[PineHillRideScreenReview] PASS: production RideScreen starts the closed Pine Hill loop from the normal route catalogue
+[PineHillRideScreenReview] PASS: OSM buildings, mapped trees, LINZ terrain and surrounding streets load in RideScreen
+[PineHillRideScreenReview] PASS: observations load three Blender assets (3; 23 mesh instances) and six route markings
+[PineHillRideScreenReview] PASS: photo-textured boarded fence, hipped house and two mature trees stay within 330k focal-scene triangles (265,083)
+[PineHillRideScreenReview] PASS: all nine explicitly unmarked Pine Hill crossings produce zero zebra crossings (considered=9, zebra=0)
+[PineHillRideScreenReview] PASS: Pine Hill has no duplicate crossing paint and generic continuous reference paint is disabled
+[PineHillRideScreenReview] PASS: all authored physical Pine Hill corrections clear the shared rider envelope (corrections=16, unresolved=0)
+[PineHillStaticView] chainage=0.0m yaw=0° camera=(0, 1.45, 0) forward=(0.66772634, -0.1665282, -0.7255411)
+[PineHillStaticView] chainage=117.8m yaw=0° camera=(92.31615, 1.590549, -71.468666) forward=(0.8968064, -0.17479248, -0.40643066)
+[PineHillStaticView] chainage=200.0m yaw=0° camera=(163.34317, 3.0498753, -111.49859) forward=(0.6382616, -0.18591012, -0.74703383)
+[PineHillStaticView] chainage=254.0m yaw=0° camera=(187.57295, 2.0980687, -159.50285) forward=(0.35561067, -0.19719803, -0.913594)
+[PineHillStaticView] chainage=298.5m yaw=0° camera=(203.26857, 1.6622449, -201.19385) forward=(0.3460655, -0.18724713, -0.91933525)
+[PineHillStaticView] chainage=306.6m yaw=0° camera=(206.35931, 1.6668354, -208.47163) forward=(0.8405825, -0.13588198, -0.52436364)
+[PineHillStaticView] chainage=390.6m yaw=0° camera=(270.03345, 3.9011822, -156.80235) forward=(0.6689268, -0.16280943, 0.72527933)
+[PineHillStaticView] chainage=600.0m yaw=0° camera=(412.57834, 8.498574, -3.1501276) forward=(0.6726682, -0.1568948, 0.72311926)
+[PineHillStaticView] chainage=645.4m yaw=0° camera=(443.55057, 7.9985247, 30.145088) forward=(0.66120505, -0.23994775, 0.71079737)
+[PineHillStaticView] chainage=668.8m yaw=0° camera=(456.29294, 6.7004395, 49.043594) forward=(0.14933997, -0.19164518, 0.970036)
+[PineHillStaticView] chainage=739.8m yaw=0° camera=(410.37213, 11.367741, 100.84872) forward=(-0.7164894, -0.20742413, 0.6660467)
+[PineHillStaticView] chainage=772.0m yaw=0° camera=(383.25522, 11.213663, 111.58381) forward=(-0.8500947, -0.10351072, -0.516357)
+[PineHillStaticView] chainage=886.5m yaw=0° camera=(305.02255, 16.629145, 28.674925) forward=(-0.6563723, -0.2717083, -0.7038111)
+[PineHillStaticView] chainage=907.4m yaw=0° camera=(290.51944, 15.414972, 19.920008) forward=(-0.7150542, -0.19319381, 0.6718435)
+[PineHillStaticView] chainage=917.0m yaw=0° camera=(283.5424, 15.476647, 26.48042) forward=(-0.7182271, -0.16577663, 0.6757722)
+[PineHillStaticView] chainage=1100.0m yaw=0° camera=(129.58667, 14.316646, 98.69246) forward=(-0.94322723, -0.24168895, -0.22783515)
+[PineHillStaticView] chainage=1268.2m yaw=0° camera=(-23.64326, 1.5850261, 39.603878) forward=(-0.718334, -0.24427523, -0.65140307)
+[PineHillStaticView] chainage=1277.1m yaw=0° camera=(-30.251144, 1.1132858, 33.611706) forward=(-0.25867975, -0.22872977, -0.9384921)
+[PineHillRideScreenReview] PASS: remapped route observations remain visible in the production world (15/44)
+[PineHillPerformance] driver=opengl3 samples=127 fpsMedian=42.4 fpsP95Frame=26.30ms maxPrimitives=1461216 maxDrawCalls=1333 videoMemMaxMiB=222.3 textureMemMaxMiB=108.6 bufferMemMaxMiB=113.7
+[PineHillRideScreenReview] PASS: lap 1 wraps into lap 2 at the closed seam (total=1328.4 m, wrapped=6.1 m)
+[PineHillRideScreenReview] PASS: ride and FIT recording remain active after lap 1
+[PineHillRideScreenReview] PASS: route HUD lap indicator advances to lap 2
+[PineHillRideScreenReview] PASS: lap 2 wraps into lap 3 at the closed seam (total=2651.1 m, wrapped=6.4 m)
+[PineHillRideScreenReview] PASS: ride and FIT recording remain active after lap 2
+[PineHillRideScreenReview] PASS: route HUD lap indicator advances to lap 3
+[PineHillRideScreenReview] PASS: lap 3 wraps into lap 4 at the closed seam (total=3974.7 m, wrapped=7.6 m)
+[PineHillRideScreenReview] PASS: ride and FIT recording remain active after lap 3
+[PineHillRideScreenReview] PASS: route HUD lap indicator advances to lap 4
+[PineHillRideScreenReview] PASS: simulated trainer completes three continuous laps (distance=3974.7 m)
+[PineHillRideScreenReview] PASS: actual chase-camera RideScreen captured every first-lap corrected intrusion/intersection checkpoint (27/27)
+[PineHillRideScreenReview] PASS: normal left/right steering traverses the permitted rider envelope (min=-3.05m max=3.05m limit=3.50m)
+[PineHillRideScreenReview] PASS: third lap remains an active ride with accumulating elapsed time and FIT recording
+[PineHillRideScreenReview] PASS: normal Ride Menu end action stops the ride and finalizes its FIT file
+[PineHillRideScreenReview] PASS: FIT records all three laps and continuing elapsed time (215 samples, 3979.0 m)
+[PineHillRideScreenReview] PASS: normal end-ride UI returns to the route, summary, or home screen
+[PineHillRideScreenReview] PASS 26 production assertions; route=1322.4 m; laps=3; FIT=D:\wodra_dev\worktrees\upgrade-godot-4.8\artifacts\godot-48-upgrade\baseline\pine-hill\fit\wodra-20261213-215321.fit; screenshots=D:\wodra_dev\worktrees\upgrade-godot-4.8\artifacts\godot-48-upgrade\baseline\pine-hill
+WARNING: 1 RID of type "Canvas" was leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2690)
+WARNING: 10 RIDs of type "CanvasItem" were leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2692)
+ERROR: 1 RID allocations of type 'N5GLES312LightStorage11ShadowAtlasE' were leaked at exit.
+ERROR: 1 RID allocations of type 'N5GLES312RenderTargetE' were leaked at exit.
+ERROR: 22 RID allocations of type 'N5GLES37TextureE' were leaked at exit.
+ERROR: Texture with GL ID of 22: leaked 760 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 27: leaked 4092 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 33: leaked 4092 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 56: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 57: leaked 1364 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 65: leaked 174762 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 66: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 67: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 68: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 69: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 72: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 74: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 75: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 76: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 77: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 78: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 99: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 100: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 101: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: Texture with GL ID of 102: leaked 131072 bytes.
+   at: ~Utilities (drivers/gles3/storage/utilities.cpp:77)
+ERROR: 1 RID allocations of type 'N16RendererViewport8ViewportE' were leaked at exit.
+ERROR: 66 RID allocations of type 'PN18TextServerAdvanced22ShapedTextDataAdvancedE' were leaked at exit.
+ERROR: 1 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)
