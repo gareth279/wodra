@@ -12,14 +12,14 @@ foreach ($case in @(
     try { Assert-WodraReleaseVersion -Channel $case.Channel -Version $case.Version } catch { $rejected = $true }
     if (-not $rejected) { throw "Invalid version was accepted: $($case.Channel) $($case.Version)" }
 }
-if ((Get-WodraNextAlphaVersion '0.1.0-alpha.94' 1) -ne '0.1.0-alpha.95') { throw 'Alpha continuation did not increment the prerelease ordinal.' }
+if ((Get-WodraNextAlphaVersion '0.1.0-alpha.17' 1) -ne '0.1.0-alpha.18') { throw 'Alpha continuation did not increment the prerelease ordinal.' }
 if ((Get-WodraNextAlphaVersion '0.1.0' 1) -ne '0.1.1-alpha.1') { throw 'Stable promotion did not advance normal Alpha work to the next patch series.' }
 if ((Get-WodraNextAlphaVersion '0.1.0' 3) -ne '0.1.1-alpha.3') { throw 'Alpha version derivation did not preserve commit distance.' }
 Assert-WodraStablePromotionVersion -StableVersion '0.1.0' -SourceAlphaTag 'v0.1.0-alpha.94'
-Assert-WodraPromotionCandidateVersion -StableVersion '0.1.0' -SourceAlphaTag 'v0.1.0-alpha.95'
-$obsoleteFirstStableCandidateRejected = $false
-try { Assert-WodraPromotionCandidateVersion -StableVersion '0.1.0' -SourceAlphaTag 'v0.1.0-alpha.94' } catch { $obsoleteFirstStableCandidateRejected = $true }
-if (-not $obsoleteFirstStableCandidateRejected) { throw 'The first Stable promotion accepted the obsolete Alpha.94 source.' }
+Assert-WodraPromotionCandidateVersion -StableVersion '0.1.0' -SourceAlphaTag 'v0.1.0-alpha.1'
+$mismatchedStableCandidateRejected = $false
+try { Assert-WodraPromotionCandidateVersion -StableVersion '0.1.0' -SourceAlphaTag 'v0.1.1-alpha.1' } catch { $mismatchedStableCandidateRejected = $true }
+if (-not $mismatchedStableCandidateRejected) { throw 'Stable promotion accepted an Alpha candidate with a different SemVer release.' }
 Assert-WodraPromotionCandidateVersion -StableVersion '0.1.1' -SourceAlphaTag 'v0.1.1-alpha.1'
 $badPromotionRejected = $false
 try { Assert-WodraStablePromotionVersion -StableVersion '0.1.1' -SourceAlphaTag 'v0.1.0-alpha.94' } catch { $badPromotionRejected = $true }
