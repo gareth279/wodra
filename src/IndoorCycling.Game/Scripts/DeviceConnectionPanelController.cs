@@ -16,11 +16,21 @@ public partial class DeviceConnectionPanelController : Control
 	internal Func<WindowsBleTrainerClient>? TrainerClientFactoryForTesting { get; set; }
 	internal Func<WindowsBleHeartRateClient>? HeartRateClientFactoryForTesting { get; set; }
 	internal Func<EliteSterzoSmartClient>? SteeringClientFactoryForTesting { get; set; }
+	internal Func<long, CancellationToken, Task>? AntConnectionForTesting { get; set; }
+	internal TrainerProtocolPreference? ProtocolPreferenceForTesting { get; set; }
+	internal Func<string>? AntNetworkStatusForTesting { get; set; }
+	internal Func<string>? AntNetworkKeyForTesting { get; set; }
+	internal Action<string>? AntNetworkKeySaveForTesting { get; set; }
+	internal Action? AntNetworkKeyClearForTesting { get; set; }
+	internal Func<Task>? AntNetworkInitializeForTesting { get; set; }
 	internal bool HasDeviceFactoriesForTesting => TrainerClientFactoryForTesting is not null ||
 		HeartRateClientFactoryForTesting is not null || SteeringClientFactoryForTesting is not null;
 	internal TimeSpan DeviceReleaseWaitTimeoutForTesting { get; set; } = TimeSpan.FromSeconds(10);
 	internal Button HeartRateActionForTesting => _heartRateAction!;
 	internal Button SteeringActionForTesting => _steeringAction!;
+	internal Button AlternativeProtocolButtonForTesting => _alternativeProtocolButton!;
+	internal AntNetworkSetupPanel AntSetupPanelForTesting => _antSetupPanel!;
+	internal OptionButton ProtocolPreferenceOptionForTesting => _protocolPreferenceOption!;
 
 	private WindowsBleTrainerClient CreateTrainerClient() => TrainerClientFactoryForTesting?.Invoke() ?? new WindowsBleTrainerClient();
 	private WindowsBleHeartRateClient CreateHeartRateClient() => HeartRateClientFactoryForTesting?.Invoke() ?? new WindowsBleHeartRateClient();
@@ -44,7 +54,8 @@ public partial class DeviceConnectionPanelController : Control
 	private Button? _exportDiagnosticsButton;
 	private Label? _exportDiagnosticsStatus;
 	private VBoxContainer? _connectionDetails;
-	private Button? _antSetupButton;
+	private AntNetworkSetupPanel? _antSetupPanel;
+	private Button? _alternativeProtocolButton;
 	private RideMenuPanelController? _rideMenuPanel;
 	private GridContainer? _peripheralCards;
 	private Label? _trainerCardName;
@@ -105,6 +116,7 @@ public partial class DeviceConnectionPanelController : Control
 	private bool _startupDiscoveryAttempted;
 	private bool _testModeTransitionInProgress;
 	private double _telemetryRefreshSeconds;
+	private bool _deviceScreenVisible;
 
 	// Read-only presentation values for the launch screen. These are derived from
 	// the existing connection state and device clients; they do not own state or
@@ -261,9 +273,23 @@ public partial class DeviceConnectionPanelController : Control
 		_steeringAction.Text = "Connect";
 		_steeringAction.Disabled = false;
 		MakeConnectionDetailsScrollable();
-		_antSetupButton = new Button { Name = "AntSetupButton", Text = "Open Settings → Devices → Advanced ANT+ setup", Visible = false };
-		_antSetupButton.Pressed += () => _rideMenuPanel?.ShowDeviceSettings();
-		_connectionDetails?.AddChild(_antSetupButton);
+		_antSetupPanel = new AntNetworkSetupPanel
+		{
+			Name = "AntNetworkSetup",
+			SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+			IsConfigurationInUse = IsAntConfigurationInUse,
+			StatusForTesting = GetAntNetworkStatus,
+			LoadForTesting = AntNetworkKeyForTesting,
+			SaveForTesting = AntNetworkKeySaveForTesting,
+			ClearForTesting = AntNetworkKeyClearForTesting,
+			InitializeForTesting = AntNetworkInitializeForTesting
+		};
+		_connectionDetails?.AddChild(new HSeparator());
+		_connectionDetails?.AddChild(new Label { Text = "ANT+ receiver and network", HorizontalAlignment = HorizontalAlignment.Center });
+		_connectionDetails?.AddChild(_antSetupPanel);
+		_alternativeProtocolButton = new Button { Name = "AlternativeProtocolButton", Text = "Try ANT+ FE-C", Visible = false };
+		_alternativeProtocolButton.Pressed += OnAlternativeProtocolPressed;
+		_connectionDetails?.AddChild(_alternativeProtocolButton);
 		Resized += FitConnectionPanel;
 		FitConnectionPanel();
 		_connectButton.Pressed += OnConnectPressed;
@@ -284,6 +310,7 @@ public partial class DeviceConnectionPanelController : Control
 		_diagnosticsLabel.Hide();
 		_trainerPicker.Hide();
 		Hide();
+		VisibilityChanged += OnDeviceScreenVisibilityChanged;
 		ResetUi();
 	}
 
@@ -299,15 +326,16 @@ public partial class DeviceConnectionPanelController : Control
 		_trainerPicker!.Clear();
 		_trainerPicker.Hide();
 		GameBootstrap.Settings.Trainer.ProtocolPreference = selected;
+		GameLogger.Log("trainer_protocol_preference_changed", new { preferredProtocol = selected.ToString(), activeProtocol = GetActiveTrainerProtocol() });
 		try { GameBootstrap.Settings.Save(); }
 		catch (Exception ex) { GameLogger.Log("trainer_preference_save_failed", new { message = ex.Message }); }
 		_protocolStatusLabel!.Text = $"{ProtocolPreferenceLabel(selected)} · Not connected";
 		if (selected == TrainerProtocolPreference.AntFeC)
 		{
-			var configured = AntNetworkKeyMaterial.GetStatus() == "Configured";
-			_overallStatusLabel!.Text = configured
-				? "ANT+ FE-C selected. Connect the ANTUSB-m and wake your trainer before scanning."
-				: "ANT+ setup is required. Open Settings → Devices → Advanced ANT+ setup.";
+			var keyStatus = GetAntNetworkStatus();
+			_overallStatusLabel!.Text = keyStatus == "Configured"
+				? "ANT+ FE-C selected. Requires an ANTUSB-m receiver with its Windows driver and a nearby awake FE-C trainer. Check receiver/network setup before scanning."
+				: $"ANT+ FE-C is selected, but its network key is not ready ({keyStatus}). Configure the key, use an ANTUSB-m receiver with its Windows driver, and wake a compatible FE-C trainer nearby.";
 			_trainerNameLabel!.Text = "ANT+ trainer not connected";
 			_connectButton!.Text = "Connect trainer";
 			_connectionState.SetPhase(_connectionState.AttemptId, TrainerConnectionPhase.Idle);
@@ -351,11 +379,13 @@ public partial class DeviceConnectionPanelController : Control
 	public bool IsAntConfigurationInUse() =>
 		(_attemptInProgress && _attemptUsingAnt) || _antTrainerClient?.IsConnected == true;
 
+	private string GetAntNetworkStatus() => AntNetworkStatusForTesting?.Invoke() ?? AntNetworkKeyMaterial.GetStatus();
+
+	internal void RefreshAntSetupForTesting() => RefreshAntSetupUi();
+
 	private void RefreshAntSetupUi()
 	{
-		if (_antSetupButton is null) return;
-		var missing = AntNetworkKeyMaterial.GetStatus() != "Configured";
-		_antSetupButton.Visible = missing;
+		_antSetupPanel?.RefreshStatus();
 	}
 
 	private void FitConnectionPanel()
@@ -529,6 +559,31 @@ public partial class DeviceConnectionPanelController : Control
 		_attemptTask = StartDiscoveryAsync();
 	}
 
+	private void OnDeviceScreenVisibilityChanged()
+	{
+		if (_deviceScreenVisible == Visible) return;
+		_deviceScreenVisible = Visible;
+		if (_deviceScreenVisible)
+		{
+			GameLogger.Log("device_configuration_screen_opened", new
+			{
+				preferredTrainerProtocol = GameBootstrap.Settings.Trainer.ProtocolPreference.ToString(),
+				activeTrainerProtocol = GetActiveTrainerProtocol(),
+				antKeyConfigured = GetAntNetworkStatus() == "Configured"
+			});
+		}
+		else GameLogger.Log("device_configuration_screen_closed", new { preferredTrainerProtocol = GameBootstrap.Settings.Trainer.ProtocolPreference.ToString() });
+	}
+
+	private static string GetActiveTrainerProtocol() => GameBootstrap.TrainerClient switch
+	{
+		AntFeCTrainerClient => "ANT+ FE-C",
+		WindowsBleTrainerClient => "Bluetooth FTMS",
+		IndoorCycling.Trainer.Implementations.FakeTrainerClient => "Dummy",
+		null => "None",
+		_ => "Other"
+	};
+
 	private void ResetUi()
 	{
 		_overallStatusLabel!.Text = "Connect your trainer to begin.";
@@ -556,7 +611,7 @@ public partial class DeviceConnectionPanelController : Control
 		RefreshAntSetupUi();
 	}
 
-	private async Task StartDiscoveryAsync(AntFeCDeviceIdentity? selectedAntDevice = null)
+	private async Task StartDiscoveryAsync(AntFeCDeviceIdentity? selectedAntDevice = null, TrainerProtocol? protocolOverride = null)
 	{
 		if (_attemptInProgress) return;
 		_attemptInProgress = true;
@@ -575,6 +630,13 @@ public partial class DeviceConnectionPanelController : Control
 		var attemptId = _connectionState.BeginAttempt();
 		if (_heartRateClient?.IsConnected != true) _ = ScanForHeartRateAsync(autoConnect: true);
 		if (_steeringClient?.IsConnected != true) _ = ScanForSteeringAsync();
+		GameLogger.Log("optional_device_discovery_started_with_trainer", new
+		{
+			attemptId,
+			heartRateStarted = _heartRateClient?.IsConnected != true,
+			steeringStarted = _steeringClient?.IsConnected != true,
+			trainerProtocolPreference = GameBootstrap.Settings.Trainer.ProtocolPreference.ToString()
+		});
 		_protocolPreferenceOption!.Disabled = true;
 		_cancelButton!.Show();
 		_disconnectButton!.Hide();
@@ -584,11 +646,14 @@ public partial class DeviceConnectionPanelController : Control
 		_connectButton.Disabled = true;
 		_changeTrainerButton!.Disabled = true;
 		_continueButton!.Disabled = true;
-		var protocolSelection = TrainerProtocolPreferencePolicy.Select(
-			GameBootstrap.Settings.Trainer.ProtocolPreference,
-			bluetoothAvailable: true,
-			antFeCAvailable: true,
-			lastSuccessfulProtocol: GameBootstrap.Settings.Trainer.LastSuccessfulProtocol);
+		var preference = ProtocolPreferenceForTesting ?? GameBootstrap.Settings.Trainer.ProtocolPreference;
+		var protocolSelection = protocolOverride is { } requestedProtocol
+			? new TrainerProtocolSelection(requestedProtocol, null)
+			: TrainerProtocolPreferencePolicy.Select(
+				preference,
+				bluetoothAvailable: true,
+				antFeCAvailable: true,
+				lastSuccessfulProtocol: GameBootstrap.Settings.Trainer.LastSuccessfulProtocol);
 		SetPhase(attemptId, TrainerConnectionPhase.Scanning);
 		GameLogger.Log("trainer_discovery_started", new { attemptId, protocolPreference = GameBootstrap.Settings.Trainer.ProtocolPreference.ToString() });
 		try
@@ -680,15 +745,17 @@ public partial class DeviceConnectionPanelController : Control
 		{
 			if (_connectionState.IsCurrent(attemptId))
 			{
-				var antNeedsSetup = _attemptUsingAnt && AntNetworkKeyMaterial.GetStatus() != "Configured";
+				var antNeedsSetup = _attemptUsingAnt && GetAntNetworkStatus() != "Configured";
 				_connectionState.SetPhase(attemptId, TrainerConnectionPhase.Failed, ex.Message);
 				_overallStatusLabel!.Text = antNeedsSetup
-					? "ANT+ setup is required. Open Settings → Devices → Advanced ANT+ setup, then retry."
+					? "ANT+ network key is missing or invalid. Configure it using ANT+ network setup, then retry."
 					: $"Trainer scan failed: {ex.Message} You can retry.";
 				_trainerNameLabel!.Text = "Connection unavailable";
 				_protocolStatusLabel!.Text = _attemptUsingAnt
 					? "ANT+ FE-C · Connection failed" : "Bluetooth FTMS · Scan failed";
 				_connectButton!.Text = "Retry";
+				_alternativeProtocolButton!.Text = _attemptUsingAnt ? "Try Bluetooth FTMS" : "Try ANT+ FE-C";
+				_alternativeProtocolButton.Show();
 				RefreshAntSetupUi();
 			}
 			GameLogger.Log("trainer_scan_failed", new { attemptId, ex.Message });
@@ -713,10 +780,10 @@ public partial class DeviceConnectionPanelController : Control
 	{
 		if (_attemptInProgress) return;
 		if (GameBootstrap.Settings.Trainer.ProtocolPreference == TrainerProtocolPreference.AntFeC &&
-			AntNetworkKeyMaterial.GetStatus() != "Configured")
+			GetAntNetworkStatus() != "Configured")
 		{
-			_overallStatusLabel!.Text = "ANT+ setup is required. Open Settings → Devices → Advanced ANT+ setup.";
-			_antSetupButton?.Show();
+			_overallStatusLabel!.Text = $"ANT+ FE-C is selected, but its network key is not ready ({GetAntNetworkStatus()}). Configure the key, connect an ANTUSB-m receiver with its Windows driver, then wake a compatible FE-C trainer nearby.";
+			_antSetupPanel?.Show();
 			return;
 		}
 		if (_awaitingAntDeviceChoice && _antDiscovered.Length > 1)
@@ -770,6 +837,7 @@ public partial class DeviceConnectionPanelController : Control
 		_heartRateScanCancellation?.Cancel();
 		var cancellation = new CancellationTokenSource();
 		_heartRateScanCancellation = cancellation;
+		GameLogger.Log("heart_rate_discovery_started", new { protocol = "Bluetooth LE", timeoutMs = 5000, autoConnect });
 		try
 		{
 			var scanner = _heartRateClient ??= CreateHeartRateClient();
@@ -777,6 +845,7 @@ public partial class DeviceConnectionPanelController : Control
 			if (cancellation.IsCancellationRequested) return;
 			var selection = HeartRateDiscoveryPolicy.Select(found, GameBootstrap.Settings.LastHeartRateBluetoothAddress);
 			_heartRateDiscovered = selection.Candidates.ToArray();
+			GameLogger.Log("heart_rate_discovery_completed", new { discoveredCount = found.Count, compatibleCount = selection.Candidates.Count, outcome = selection.Outcome.ToString() });
 			if (selection.Outcome == HeartRateDiscoveryOutcome.None)
 			{
 				_heartRateName!.Text = "No monitor selected";
@@ -799,6 +868,7 @@ public partial class DeviceConnectionPanelController : Control
 		}
 		catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
 		{
+			GameLogger.Log("heart_rate_discovery_cancelled", new { protocol = "Bluetooth LE" });
 			if (ReferenceEquals(_heartRateScanCancellation, cancellation))
 			{
 				_heartRateStatus!.Text = "Search cancelled · optional";
@@ -812,7 +882,7 @@ public partial class DeviceConnectionPanelController : Control
 				_heartRateStatus!.Text = "Could not search for a heart-rate monitor. Trainer connection is unaffected.";
 				_heartRateAction!.Text = "Retry search";
 			}
-			GameLogger.Log("heart_rate_scan_failed", new { exceptionType = ex.GetType().Name, message = ex.Message });
+			GameLogger.Log("heart_rate_scan_failed", new { exceptionType = ex.GetType().Name });
 		}
 		finally
 		{
@@ -832,6 +902,7 @@ public partial class DeviceConnectionPanelController : Control
 		_heartRateConnectionCancellation = operation;
 		_heartRateAction!.Disabled = true;
 		_heartRateStatus!.Text = $"Connecting to {device.Name}…";
+		GameLogger.Log("heart_rate_connection_started", new { deviceName = device.Name, protocol = "Bluetooth LE" });
 		var client = _heartRateClient ??= CreateHeartRateClient();
 		try
 		{
@@ -863,6 +934,7 @@ public partial class DeviceConnectionPanelController : Control
 				_heartRateStatus!.Text = "Connection cancelled · optional";
 				_heartRateAction!.Text = "Find monitor";
 			}
+			GameLogger.Log("heart_rate_connection_cancelled", new { protocol = "Bluetooth LE" });
 		}
 		catch (Exception ex)
 		{
@@ -898,6 +970,7 @@ public partial class DeviceConnectionPanelController : Control
 		_heartRateName!.Text = "No monitor selected";
 		_heartRateStatus!.Text = "Disconnected · optional";
 		_heartRateAction!.Text = "Find monitor";
+		GameLogger.Log("heart_rate_disconnected", new { intentional = true });
 	}
 
 	private void OnHeartRateDisconnected()
@@ -992,6 +1065,7 @@ public partial class DeviceConnectionPanelController : Control
 		var cancellation = new CancellationTokenSource();
 		_steeringScanCancellation?.Cancel();
 		_steeringScanCancellation = cancellation;
+		GameLogger.Log("steering_discovery_started", new { model = "Elite Sterzo Smart", protocol = "Bluetooth LE", timeoutMs = 7000 });
 		try
 		{
 			var client = _steeringClient ??= CreateSteeringClient();
@@ -999,6 +1073,7 @@ public partial class DeviceConnectionPanelController : Control
 			if (cancellation.IsCancellationRequested) return;
 			var selection = SteeringDiscoveryPolicy.Select(found, GameBootstrap.Settings.LastSteeringBluetoothAddress);
 			_steeringDiscovered = selection.Candidates.ToArray();
+			GameLogger.Log("steering_discovery_completed", new { discoveredCount = found.Count, compatibleCount = selection.Candidates.Count, outcome = selection.Outcome.ToString() });
 			if (selection.Outcome == SteeringDiscoveryOutcome.None)
 			{
 				_steeringName!.Text = "Elite Sterzo Smart";
@@ -1020,6 +1095,7 @@ public partial class DeviceConnectionPanelController : Control
 		}
 		catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
 		{
+			GameLogger.Log("steering_discovery_cancelled", new { model = "Elite Sterzo Smart" });
 			if (ReferenceEquals(_steeringScanCancellation, cancellation))
 			{
 				_steeringStatus!.Text = "Search cancelled · optional";
@@ -1054,6 +1130,7 @@ public partial class DeviceConnectionPanelController : Control
 		_steeringAction!.Disabled = true;
 		_steeringName!.Text = device.Name;
 		_steeringStatus!.Text = "Connecting to Sterzo Smart…";
+		GameLogger.Log("steering_connection_started", new { model = "Elite Sterzo Smart", deviceName = device.Name, protocol = "Bluetooth LE" });
 			var client = _steeringClient ??= CreateSteeringClient();
 		try
 		{
@@ -1085,6 +1162,7 @@ public partial class DeviceConnectionPanelController : Control
 				_steeringStatus!.Text = "Connection cancelled · optional";
 				_steeringAction!.Text = "Connect";
 			}
+			GameLogger.Log("steering_connection_cancelled", new { model = "Elite Sterzo Smart" });
 		}
 		catch (Exception ex)
 		{
@@ -1116,6 +1194,7 @@ public partial class DeviceConnectionPanelController : Control
 			_steeringClient.Disconnected -= OnSteeringDisconnected;
 			await _steeringClient.DisconnectAsync();
 		}
+		GameLogger.Log("steering_device_disconnected", new { intentional = true });
 		_steeringCenterAction!.Hide();
 		_steeringStatus!.Text = "Disconnected · optional";
 		_steeringAction!.Text = "Connect";
@@ -1215,6 +1294,11 @@ public partial class DeviceConnectionPanelController : Control
 	private async Task ConnectAntFeCAsync(long attemptId, CancellationToken cancellationToken, AntFeCDeviceIdentity? selectedDevice = null, bool forceFreshDiscovery = false)
 	{
 		_attemptUsingAnt = true;
+		if (AntConnectionForTesting is { } antConnectionForTesting)
+		{
+			await antConnectionForTesting(attemptId, cancellationToken);
+			return;
+		}
 		_selectedTrainer = null;
 		if (_antTrainerClient is not null)
 		{
@@ -1271,6 +1355,8 @@ public partial class DeviceConnectionPanelController : Control
 					? "ANT+ FE-C · Identification failed" : "ANT+ FE-C · No device detected";
 				_connectButton!.Text = "Retry scan";
 				_connectButton.Disabled = false;
+				_alternativeProtocolButton!.Text = "Try Bluetooth FTMS";
+				_alternativeProtocolButton.Show();
 				return;
 			}
 			if (discovery.Outcome == AntFeCDiscoveryOutcome.Choose)
@@ -1427,13 +1513,43 @@ public partial class DeviceConnectionPanelController : Control
 		catch (Exception ex)
 		{
 			await ReleaseClientAsync(client);
+			var fallback = TrainerProtocolPreferencePolicy.SelectFailureFallback(
+				ProtocolPreferenceForTesting ?? GameBootstrap.Settings.Trainer.ProtocolPreference, TrainerProtocol.BluetoothFtms,
+				bluetoothAvailable: true, antFeCAvailable: true);
+			if (_connectionState.IsCurrent(attemptId) && !cancellationToken.IsCancellationRequested && fallback == TrainerProtocol.AntFeC)
+			{
+				if (ReferenceEquals(_realTrainerClient, client)) _realTrainerClient = null;
+				_alternativeProtocolButton!.Hide();
+				GameLogger.Log("trainer_protocol_fallback_started", new { attemptId, selectedPreference = GameBootstrap.Settings.Trainer.ProtocolPreference.ToString(), failedProtocol = "BluetoothFtms", fallbackProtocol = "AntFeC", reason = "ftms_connection_failed" });
+				_overallStatusLabel!.Text = "Bluetooth FTMS could not connect. Trying ANT+ FE-C…";
+				try
+				{
+					await ConnectAntFeCAsync(attemptId, cancellationToken);
+					if (_connectionState.Phase == TrainerConnectionPhase.Ready || _awaitingAntDeviceChoice) return;
+					_alternativeProtocolButton.Text = "Retry Bluetooth FTMS";
+					_alternativeProtocolButton.Show();
+				}
+				catch (Exception fallbackError) when (fallbackError is not OperationCanceledException)
+				{
+					_connectionState.SetPhase(attemptId, TrainerConnectionPhase.Failed, fallbackError.Message);
+					_overallStatusLabel!.Text = $"Bluetooth and ANT+ connection attempts failed. Check trainer power, ANTUSB-m receiver and ANT+ setup, then retry. {fallbackError.Message}";
+					_protocolStatusLabel!.Text = "Auto · both trainer protocols unavailable";
+					_connectButton!.Text = "Retry connection";
+					_alternativeProtocolButton.Text = "Try Bluetooth FTMS";
+					_alternativeProtocolButton.Show();
+					GameLogger.Log("trainer_protocol_fallback_failed", new { attemptId, failedProtocol = "BluetoothFtms", fallbackProtocol = "AntFeC", exceptionType = fallbackError.GetType().Name, message = fallbackError.Message });
+				}
+				return;
+			}
 			if (_connectionState.IsCurrent(attemptId))
 			{
 				_connectionState.SetPhase(attemptId, TrainerConnectionPhase.Failed, ex.Message);
-				_overallStatusLabel!.Text = $"Could not connect to {DisplayName(device)}: {ex.Message} Retry or choose another trainer.";
+				_overallStatusLabel!.Text = $"Could not connect to {DisplayName(device)}: {ex.Message} Retry or choose another protocol above.";
 				_protocolStatusLabel!.Text = "Bluetooth FTMS · Setup failed";
 				_connectButton!.Text = "Retry";
 				_continueButton!.Disabled = true;
+				_alternativeProtocolButton!.Text = "Try ANT+ FE-C";
+				_alternativeProtocolButton.Show();
 			}
 			GameLogger.Log("trainer_connection_failed", new { attemptId, message = ex.Message, exceptionType = ex.GetType().FullName });
 		}
@@ -1469,6 +1585,16 @@ public partial class DeviceConnectionPanelController : Control
 		if (!client.IsConnected) throw new InvalidOperationException("The trainer disconnected during setup.");
 		client.SetOperationStage("trainer_ready");
 		if (markReady) client.MarkReady();
+	}
+
+	private void OnAlternativeProtocolPressed()
+	{
+		if (_attemptInProgress || _connectionState.Phase == TrainerConnectionPhase.Ready) return;
+		var selected = _alternativeProtocolButton?.Text.Contains("ANT+", StringComparison.Ordinal) == true
+			? TrainerProtocol.AntFeC : TrainerProtocol.BluetoothFtms;
+		_alternativeProtocolButton?.Hide();
+		_connectButton!.Disabled = false;
+		_attemptTask = StartDiscoveryAsync(protocolOverride: selected);
 	}
 
 	private void ShowReadyUi()

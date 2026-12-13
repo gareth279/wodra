@@ -2,7 +2,7 @@
 
 Example (Blender 5.2):
   blender --background --python tools/modeling/render_cycling_helmet_source_views.py -- \
-    --source-zip C:/Users/garet/OneDrive/wodra_bikes/sport_cycling_helmet.zip \
+    --source-zip "$env:WODRA_ASSET_ROOT/sport_cycling_helmet.zip" \
     --output-dir artifacts/issue164-helmet-orientation-source
 
 The OBJ is parsed into Blender without applying an axis conversion or moving

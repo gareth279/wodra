@@ -9,9 +9,10 @@ Side, rear and front inspection views now fit the visible rider/bicycle bounds t
 `RideCameraSceneReviewTest.tscn` instantiates the production `RideScreen`, starts Rolling City with the dummy trainer, jumps to the reported route position, and captures all six presets at 1500×900 and 1920×1080 with the debug panel both on and off. It projects all eight rider/bicycle bounds corners after each settled view change and fails if any point leaves the HUD-safe area. Run it with:
 
 ```powershell
+. .\tools\Enter-WodraDevelopmentEnvironment.ps1
 $env:APPDATA = Join-Path $env:TEMP 'WodraCameraAppData'
 $env:LOCALAPPDATA = Join-Path $env:TEMP 'WodraCameraLocalAppData'
-& 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe' `
+& $env:GODOT_PATH `
   --path src/IndoorCycling.Game --resolution 1500x900 `
   --log-file (Join-Path $env:TEMP 'WodraRideCameraScene.log') `
   --scene res://Tests/RideCameraSceneReviewTest.tscn

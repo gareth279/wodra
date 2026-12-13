@@ -161,7 +161,7 @@ public partial class StartPanelController : Control
 		_optionsReturnToRide = returnToRide;
 		if (_optionsWindow is null)
 		{
-			_optionsWindow = new Window { Name = "OptionsWindow", Title = "Options", MinSize = new Vector2I(440, 400), Exclusive = true };
+			_optionsWindow = new Window { Name = "OptionsWindow", Title = "Settings", MinSize = new Vector2I(440, 400), Exclusive = true };
 			var margin = new MarginContainer { Name = "OptionsMargin" };
 			foreach (var pair in new[] { ("margin_left", 20), ("margin_right", 20), ("margin_top", 12), ("margin_bottom", 12) }) margin.AddThemeConstantOverride(pair.Item1, pair.Item2);
 			margin.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);

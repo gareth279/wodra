@@ -17,7 +17,7 @@ optional helmet stay intact. Natural movement takes priority over polygon count.
 
 ## Verified authoring tools
 
-- Blender 5.2.2 LTS, installed at `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`.
+- Blender 5.2.2 LTS, available as `blender.exe` on `PATH` or through `BLENDER_PATH`.
 - MPFB 2.0.18, installed in Blender 5.2's persistent `user_default` extension
   repository at `%APPDATA%\Blender Foundation\Blender\5.2\extensions\user_default\mpfb`.
 - Godot 4.6.2 .NET.
@@ -42,7 +42,7 @@ $url = 'https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4
 Invoke-WebRequest -Uri $url -OutFile $archive
 $expected = 'c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad'
 if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'MPFB archive hash mismatch' }
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --command extension install-file -r user_default -e $archive
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --command extension install-file -r user_default -e $archive
 ```
 
 The dependency is installed in the current Blender user's persistent extension
@@ -55,7 +55,7 @@ From the repository root, generate a separate WIP source blend, GLB, and preview
 sequence without overwriting the accepted static source blend or its previews:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background --python tools/modeling/build_wodra_cyclist.py -- tools/modeling/exports/WodraCyclist-animated-candidate.glb tools/modeling/checkpoints/WodraCyclist.animated-candidate-01.blend
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background --python tools/modeling/build_wodra_cyclist.py -- tools/modeling/exports/WodraCyclist-animated-candidate.glb tools/modeling/checkpoints/WodraCyclist.animated-candidate-01.blend
 ```
 
 The script uses MPFB's documented `LOWERUPPER` leg and arm helpers, samples
@@ -73,11 +73,11 @@ run:
 
 ```powershell
 $env:WODRA_MPFB_SOURCE = Join-Path $env:APPDATA 'Blender Foundation\Blender\5.2\extensions\user_default\mpfb'
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   --python tools/modeling/build_wodra_cyclist.py -- `
   tools/modeling/exports/WodraCyclist.knee-bike-candidate.glb `
   tools/modeling/checkpoints/WodraCyclist.knee-bike-candidate.blend --skip-previews
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   tools/modeling/checkpoints/WodraCyclist.knee-bike-candidate.blend `
   --python tools/modeling/polish_rider.py -- `
   tools/modeling/exports/WodraCyclist.knee-bike-final.glb `
@@ -96,7 +96,7 @@ actual imported GLB under route lighting.
 Run focused Blender regressions on the saved source blend:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   tools/modeling/source/WodraCyclist.blend --python tools/modeling/check_baked_cycle.py
 ```
 
@@ -123,7 +123,7 @@ Re-export the committed source without rebuilding the rider or changing the
 source blend:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   tools/modeling/source/WodraCyclist.alpha47.blend --python `
   tools/modeling/polish_rider.py -- `
   tools/modeling/exports/WodraCyclist-alpha47-review.glb `
@@ -144,7 +144,7 @@ To apply the helmet/accessory and clothing/grip finish pass to the preserved
 full-body rig and cadence action without regenerating the human or pose, run:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background tools/modeling/source/WodraCyclist.blend --python tools/modeling/polish_rider.py -- tools/modeling/exports/WodraCyclist-final.glb tools/modeling/checkpoints/WodraCyclist.final-helmet.blend tools/modeling/previews/helmet_toggle_02
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background tools/modeling/source/WodraCyclist.blend --python tools/modeling/polish_rider.py -- tools/modeling/exports/WodraCyclist-final.glb tools/modeling/checkpoints/WodraCyclist.final-helmet.blend tools/modeling/previews/helmet_toggle_02
 ```
 
 This keeps the source blend unchanged. The script fits a separate head-bone
@@ -182,7 +182,7 @@ Reproduce the candidate export without regenerating the rider:
 
 ```powershell
 $root = (Get-Location).Path
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   (Join-Path $root 'tools/modeling/source/WodraCyclist.alpha47.blend') --python `
   (Join-Path $root 'tools/modeling/polish_rider.py') -- `
   (Join-Path $root 'tools/modeling/exports/WodraCyclist-alpha48-final-review.glb') `
@@ -195,7 +195,7 @@ both hands at five frames from the baked pedal cycle and checks distal finger
 segment distances against the actual hood surfaces:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   tools/modeling/source/WodraCyclist.alpha48-final-review.blend --python `
   tools/modeling/verify_hand_hood_contact.py
 ```
@@ -210,7 +210,7 @@ through pedalling, right steering, coasting, and restart:
 ```powershell
 $env:APPDATA = (Resolve-Path '.godot-appdata').Path
 $env:LOCALAPPDATA = (Resolve-Path '.godot-localappdata').Path
-$godot = 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe'
+$godot = $env:GODOT_PATH
 & $godot --headless --path src/IndoorCycling.Game --editor --import
 & $godot --path src/IndoorCycling.Game --scene res://Tests/RiderFinishingSceneReviewTest.tscn --rendering-method gl_compatibility
 & $godot --path src/IndoorCycling.Game --scene res://Tests/RiderContactCameraReviewTest.tscn --rendering-method gl_compatibility
@@ -262,7 +262,7 @@ remains necessary.
 Re-export the editable candidate without rebuilding the rider:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   tools/modeling/source/WodraCyclist.alpha48-relaxed-hood-grip-v14.blend --python `
   tools/modeling/polish_rider.py -- `
   tools/modeling/exports/WodraCyclist-alpha48-relaxed-hood-grip.glb `
@@ -306,7 +306,7 @@ rendering jitter is a separate investigation and is not claimed fixed here.
 Reproduce the v22 export from the preserved v21 editable source:
 
 ```powershell
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   tools/modeling/source/WodraCyclist.alpha48-cockpit-v21.blend --python `
   tools/modeling/polish_rider.py -- `
   tools/modeling/exports/WodraCyclist-alpha48-cockpit-v22.glb `
@@ -346,7 +346,7 @@ remain in place.
 Run the actual Rolling City route preview:
 
 ```powershell
-& 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64.exe' --path src/IndoorCycling.Game res://Tests/RiderBikePreview.tscn
+& $env:GODOT_EDITOR_PATH --path src/IndoorCycling.Game res://Tests/RiderBikePreview.tscn
 ```
 
 It shows three riders at 55, 85, and 115 rpm; the left rider coasts and restarts,
@@ -354,7 +354,7 @@ and the production chase, side, and front three-quarter cameras cycle. For an
 18-second local recording and actual in-game stills:
 
 ```powershell
-& 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe' --path src/IndoorCycling.Game res://Tests/RiderBikePreview.tscn --write-movie "$env:TEMP\Wodra-rider-preview.avi" --fixed-fps 30 --resolution 960x540 --quit-after 540 -- --capture-preview
+& $env:GODOT_PATH --path src/IndoorCycling.Game res://Tests/RiderBikePreview.tscn --write-movie "$env:TEMP\Wodra-rider-preview.avi" --fixed-fps 30 --resolution 960x540 --quit-after 540 -- --capture-preview
 ```
 
 The stills are saved in `src/IndoorCycling.Game/Tests/previews/` as
@@ -366,7 +366,7 @@ Capture a close, fixed-camera Godot clip with three complete cadence segments
 `side`; outputs use the actual imported rider, animation, and route lighting:
 
 ```powershell
-$godot = 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe'
+$godot = $env:GODOT_PATH
 $out = Join-Path (Get-Location).Path 'tools/modeling/previews/knee-review-rear.avi'
 & $godot --path src/IndoorCycling.Game res://Tests/RiderBikePreview.tscn `
   --write-movie $out --fixed-fps 30 --resolution 960x540 --quit-after 540 `
@@ -427,7 +427,7 @@ character:
 
 ```powershell
 $root = (Get-Location).Path
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   (Join-Path $root 'tools/modeling/source/WodraCyclist.alpha48-mask-export-fixed.blend') `
   --python (Join-Path $root 'tools/modeling/polish_rider.py') -- `
   (Join-Path $root 'tools/modeling/exports/WodraCyclist-alpha48-hand-mask-fixed.glb') `
@@ -447,7 +447,7 @@ candidate without rerendering Blender previews:
 
 ```powershell
 $root = (Get-Location).Path
-& 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe' --background `
+& $(if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }) --background `
   (Join-Path $root 'tools/modeling/checkpoints/WodraCyclist.final-helmet.blend') `
   --python (Join-Path $root 'tools/modeling/polish_rider.py') -- `
   (Join-Path $root 'tools/modeling/exports/WodraCyclist-fixed.glb') `
@@ -463,9 +463,9 @@ Rolling City route lighting and the review-only close framing; it does not
 change the production camera:
 
 ```powershell
-& 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe' `
+& $env:GODOT_PATH `
   --headless --editor --import --path src/IndoorCycling.Game
-& 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe' `
+& $env:GODOT_PATH `
   --path src/IndoorCycling.Game res://Tests/RiderBikePreview.tscn --resolution 960x540 `
   --quit-after 360 -- --capture-rider-matrix
 ```
@@ -511,7 +511,7 @@ Re-export a candidate and preserve an editable blend checkpoint before
 promoting it to the runtime asset:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 & $blender --background tools/modeling/source/WodraCyclist.blend `
   --python tools/modeling/polish_rider.py -- `
   tools/modeling/exports/WodraCyclist-road-bike-review.glb `
@@ -529,7 +529,7 @@ Godot route lighting:
 
 ```powershell
 $env:APPDATA = Join-Path (Get-Location).Path 'tools/modeling/previews/godot-user-data'
-& 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe' `
+& $env:GODOT_PATH `
   --path src/IndoorCycling.Game --quit-after 640 `
   res://Tests/RiderBikePreview.tscn -- --capture-road-bike-review
 ```
@@ -623,7 +623,7 @@ Rebuild the editable source and runtime model with Blender 5.2.2, then reimport
 in Godot 4.6.2:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 & $blender --background tools/modeling/source/WodraCyclist.blend `
   --python tools/modeling/build_road_bike_158.py -- `
   tools/modeling/source/WodraCyclist.issue158.blend
@@ -667,7 +667,7 @@ Blender coordinates, rotated to the palm surface.
 
 ## Current #158 source: owner-supplied CGTrader road/gravel bike
 
-The procedural road-bike sections above document the earlier failed iterations. For the current PR #160 candidate, the production bicycle geometry has been replaced with the owner-supplied native Blender asset from `C:\Users\garet\OneDrive\wodra_bikes\road_gravel\BLEND.zip`. The selected archive member is `GigantRoad.blend`; its relative `Textures` directory is required. The original downloads remain outside the repository and are not modified. The road and gravel disciplines share this source. MTB archives were inspected but are not integrated by #158.
+The procedural road-bike sections above document the earlier failed iterations. For the current PR #160 candidate, the production bicycle geometry has been replaced with the owner-supplied native Blender asset from `$env:WODRA_ASSET_ROOT\road_gravel\BLEND.zip`. The selected archive member is `GigantRoad.blend`; its relative `Textures` directory is required. The original downloads remain outside the repository and are not modified. The road and gravel disciplines share this source. MTB archives were inspected but are not integrated by #158.
 
 The native file contains separately modelled frame tubes, fork, front/rear wheels, hubs, rims, spokes, tyres, cockpit, brakes, saddle, cranks, pedals, chain, cassette, derailleurs and small hardware. Materials and image maps are present in the archive. There is no licence, attribution, or redistribution metadata in the supplied archive; the repository owner must confirm the CGTrader licence permits committing and redistributing the resulting runtime GLB. The source includes GIGANT logo decals; the current Wodra runtime asset removes the separate logo/decal meshes and unused logo-only materials/maps. No licence terms are inferred from the download source or altered here.
 
@@ -690,7 +690,7 @@ The pedal contacts rotate with their crank pivot. They are bike-local fitting re
 To reproduce the integration on the owner machine, extract a working copy of `BLEND.zip` and its `Textures` folder into a temporary directory, then run:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 $source = "$env:TEMP\WodraBikeSource\GigantRoad.blend"
 $integrated = "$env:TEMP\WodraBikeSource\WodraCyclist.issue158-cgtrader.blend"
 & $blender --background --python tools/modeling/integrate_cgtrader_road_bike_158.py -- `
@@ -703,7 +703,7 @@ python tools/modeling/verify_road_bike_158.py `
   tools/modeling/exports/WodraCyclist-issue158-cgtrader.glb
 ```
 
-The owner’s Trek photographs were reviewed directly from `C:\Users\garet\OneDrive\wodra\images\bike`, including side/cockpit and grip views; they remain external and are not copied into the repository. The comparison informed the compact cable routing and restrained, visible tape seams; the unbranded model keeps its own frame design. The production RideScreen renders captured after cleanup are in `artifacts/issue158-road-bike/polished-cgtrader-production-review/`; the preceding imported model’s matched renders are in `artifacts/issue158-road-bike/cgtrader-production-review/`. The rider’s hand fit remains deferred to #159.
+The owner’s Trek photographs were reviewed directly from `$env:WODRA_ASSET_ROOT\images\bike`, including side/cockpit and grip views; they remain external and are not copied into the repository. The comparison informed the compact cable routing and restrained, visible tape seams; the unbranded model keeps its own frame design. The production RideScreen renders captured after cleanup are in `artifacts/issue158-road-bike/polished-cgtrader-production-review/`; the preceding imported model’s matched renders are in `artifacts/issue158-road-bike/cgtrader-production-review/`. The rider’s hand fit remains deferred to #159.
 
 Godot 4.6.2 imported the optimized GLB and the actual RideScreen test loaded both one and twelve visible cyclists with the 24-mesh model. Animated-baseline plus disabled-skeletal-sampling and steer/coast/restart phases completed. The matched 2026-10-31 windowed A/B run against the exact pre-import Wodra GLB is documented in [`final-bike-a-b`](../../artifacts/issue158-road-bike/performance/final-bike-a-b/README.md). On an i7-9700 / Quadro P620 at 1152×648, the 12-rider run measured median frame delta 30.30 ms original versus 31.94 ms optimized; median draw calls rose from 1,528 to 1,740, render objects from 2,216 to 2,448, and Godot's whole-process render-video-memory counter from 50.4 MB to 143.8 MB. Thus the imported model has a modest but measurable load/memory regression in the 12-rider case; no performance improvement is claimed. GPU frame time was not available. The importer setting `meshes/generate_lods=true` is enabled, but effective LOD switches/triangle reduction by distance were not measured. The benchmark's RideScreen phases validated actual runtime model loading and active pedaling/steering/coast/restart, but they do not substitute for a final owner visual review.
 
@@ -756,7 +756,7 @@ committed blend is the reproducible source for the production GLB; the original
 cyclist GLB is not needed to export or run the result:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 & $blender --background --python tools/modeling/export_rider_hands_159.py -- `
   --blend tools/modeling/source/WodraCyclist.issue159-sculpted-hands.blend `
   --glb src/IndoorCycling.Game/Assets/Models/WodraCyclist.glb
@@ -774,7 +774,7 @@ into the existing arm seam. The included final blend and exporter avoid that
 external-input dependency for future production exports.
 
 $base = "$env:LOCALAPPDATA\Wodra\Modeling159Final\baseline-c6ddb99.blend"
-$source = 'C:\Users\garet\OneDrive\wodra_bikes\cyclist_-_racing_position_-_free_3d_printable.glb'
+$source = Join-Path $env:WODRA_ASSET_ROOT 'cyclist_-_racing_position_-_free_3d_printable.glb'
 & $blender --background --python tools/modeling/rebuild_rider_hands_159.py -- `
   --base $base --source $source `
   --blend tools/modeling/source/WodraCyclist.issue159-sculpted-hands.blend `
@@ -825,7 +825,7 @@ frames at 30 fps (16 seconds).
 Reproduce the pipeline from the accepted hands source with Blender 5.2.2:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 $pedalBlend = Join-Path $env:TEMP 'WodraCyclist.issue163-pedal-fit.blend'
 $pedalGlb = Join-Path $env:TEMP 'WodraCyclist.issue163-pedal-fit.glb'
 & $blender --background --python tools/modeling/retarget_pedals_163.py -- `
@@ -890,7 +890,7 @@ credible road-shoe profile.
 Rebuild the reviewed asset with Blender 5.2.2:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 $fixedBlend = Join-Path $env:TEMP 'WodraCyclist.issue164-foot-orientation.blend'
 $fixedGlb = Join-Path $env:TEMP 'WodraCyclist.issue164-foot-orientation.glb'
 & $blender --background --python tools/modeling/retarget_pedals_163.py -- `
@@ -940,7 +940,7 @@ Re-export the separate helmet assembly with Blender 5.2.2, then import it with
 Godot 4.6.2:
 
 ```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
+$blender = if ($env:BLENDER_PATH) { $env:BLENDER_PATH } else { (Get-Command blender.exe -ErrorAction Stop).Source }
 & $blender --background --python tools/modeling/export_cycling_helmet_rigid.py
 & $godot --headless --editor --path src/IndoorCycling.Game --quit
 ```

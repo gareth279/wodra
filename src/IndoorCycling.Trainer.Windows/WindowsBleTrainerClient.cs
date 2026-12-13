@@ -1,6 +1,7 @@
 using IndoorCycling.Core.Models;
 using IndoorCycling.Trainer.Abstractions;
 using IndoorCycling.Trainer.Models;
+using System.Diagnostics;
 //using System.Text;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
@@ -362,6 +363,33 @@ public class WindowsBleTrainerClient : ITrainerClient, IWorkoutTrainerControl
     {
         ReleaseDevice();
         _lastSeenAddress = bluetoothAddress;
+        var timer = Stopwatch.StartNew();
+        var attempts = 0;
+        try
+        {
+            await GattConnectionSequence.RunWithRetryAsync(
+                async (attempt, token) =>
+                {
+                    attempts = attempt;
+                    if (attempt > 1)
+                        EmitDebug("trainer_connection_retry", new { address = FormatAddress(bluetoothAddress), attempt, maximumAttempts = GattConnectionSequence.MaximumDiscoveryAttempts, delayMs = GattConnectionSequence.DelayBeforeAttempt(attempt - 1).TotalMilliseconds, strategy = "fresh_ble_device_and_uncached_discovery" });
+                    await ConnectToDeviceAttemptAsync(bluetoothAddress, token).ConfigureAwait(false);
+                    return true;
+                },
+                ex => ex is GattConnectionUnavailableException or TimeoutException,
+                cancellationToken).ConfigureAwait(false);
+            EmitDebug("trainer_connection_attempt_completed", new { address = FormatAddress(bluetoothAddress), outcome = "ftms_service_available", attempts, durationMs = timer.Elapsed.TotalMilliseconds });
+        }
+        catch (Exception ex)
+        {
+            EmitDebug("trainer_connection_attempt_completed", new { address = FormatAddress(bluetoothAddress), outcome = ex is OperationCanceledException ? "cancelled" : "failed", attempts, durationMs = timer.Elapsed.TotalMilliseconds, exceptionType = ex.GetType().Name });
+            throw;
+        }
+    }
+
+    private async Task ConnectToDeviceAttemptAsync(ulong bluetoothAddress, CancellationToken cancellationToken)
+    {
+        ReleaseDevice();
 
         var stage = "ble_device_creation";
         _operationStage = stage;
@@ -383,11 +411,12 @@ public class WindowsBleTrainerClient : ITrainerClient, IWorkoutTrainerControl
             EmitDebug("ble_device_created", new { address = FormatAddress(bluetoothAddress), name = device.Name, connectionStatus = device.ConnectionStatus.ToString() });
             Console.WriteLine($"BLE device created: {device.Name}, status={device.ConnectionStatus}");
 
-            // Windows does not necessarily establish the BLE link when the device
-            // object is created. Uncached GATT discovery is the operation that
-            // initiates the connection, so do that before requiring Connected.
+            // Windows initiates the BLE link when this uncached GATT operation starts.
+            // ConnectionStatus can remain Disconnected before then; waiting for an
+            // active GattSession here would prevent the operation that opens the link.
             stage = "ftms_gatt_service_discovery";
             _operationStage = stage;
+            EmitDebug("gatt_connection_requested", new { address = FormatAddress(bluetoothAddress), method = "uncached_ftms_service_discovery", connectionStatus = device.ConnectionStatus.ToString() });
             EmitDebug("trainer_connection_stage_started", new { stage, address = FormatAddress(bluetoothAddress), connectionStatus = device.ConnectionStatus.ToString() });
             await ResolveFtmsCharacteristicsAsync(cancellationToken);
             EnsureConnected();
@@ -469,7 +498,12 @@ public class WindowsBleTrainerClient : ITrainerClient, IWorkoutTrainerControl
                         .WaitAsync(TimeSpan.FromSeconds(15), token);
                     EmitDebug("gatt_discovery_result", new { stage = "ftms_service", status = result.Status.ToString(), serviceCount = result.Services.Count, communicationError = result.ProtocolError, connectionStatus = device.ConnectionStatus.ToString() });
                     if (result.Status != GattCommunicationStatus.Success)
-                        throw new InvalidOperationException($"FTMS GATT service discovery failed ({result.Status}, protocol error {result.ProtocolError?.ToString() ?? "none"}).");
+                    {
+                        var message = $"FTMS GATT service discovery failed ({result.Status}, protocol error {result.ProtocolError?.ToString() ?? "none"}).";
+                        if (result.Status == GattCommunicationStatus.Unreachable)
+                            throw new GattConnectionUnavailableException(message);
+                        throw new InvalidOperationException(message);
+                    }
                     return result;
                 },
                 () => device.ConnectionStatus == BluetoothConnectionStatus.Connected,

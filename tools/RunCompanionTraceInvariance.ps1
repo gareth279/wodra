@@ -7,7 +7,12 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $projectPath = Join-Path $repoRoot 'src/IndoorCycling.Game'
 if ([string]::IsNullOrWhiteSpace($GodotPath)) {
-	$GodotPath = 'C:\Tools\Godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe'
+	$developmentRoot = Split-Path -Parent $repoRoot
+	while ($developmentRoot -and -not (Test-Path -LiteralPath (Join-Path $developmentRoot 'toolchains\Godot-4.6.2'))) {
+		$developmentRoot = Split-Path -Parent $developmentRoot
+	}
+	if (-not $developmentRoot) { throw 'Could not locate the Wodra development root containing toolchains\Godot-4.6.2.' }
+	$GodotPath = Join-Path $developmentRoot 'toolchains\Godot-4.6.2\Godot_v4.6.2-stable_mono_win64_console.exe'
 }
 if (-not (Test-Path -LiteralPath $GodotPath -PathType Leaf)) { throw "Pinned Godot console executable not found: $GodotPath" }
 
