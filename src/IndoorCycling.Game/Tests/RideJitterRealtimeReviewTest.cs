@@ -9,23 +9,39 @@ using Godot;
 /// <summary>Real-time RideScreen frame and camera sampler for issue #93.</summary>
 public partial class RideJitterRealtimeReviewTest : Node
 {
-    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes\n");
+    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms\n");
     private RideSessionNode? _session;
     private RideWorldView? _world;
     private HudController? _hud;
+    private Node? _rideScreen;
+    private string _graphicsProfile = "baseline";
+    private string _routeId = "dunedin-one-way-oval-gardens";
+    private string _cameraView = nameof(RiderCameraView.RearThreeQuarter);
     private string _phase = "setup";
     private bool _recording;
     private ulong _startedAt;
+    private double _sceneSetupMs;
+    private double _routeLoadMs;
+    private double _warmupMs;
+    private int _warmupFrames;
 
     public override async void _Ready()
     {
         try
         {
-            var reviewWindowSize = new Vector2I(1152, 648);
+            var sceneSetupStarted = Time.GetTicksUsec();
+            var args = OS.GetCmdlineUserArgs();
+            var windowArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-window=", StringComparison.Ordinal));
+            var reviewWindowSize = windowArg is null ? new Vector2I(1152, 648) : ParseWindowSize(windowArg.Split('=', 2)[1]);
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
             DisplayServer.WindowSetSize(reviewWindowSize);
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
-            var args = OS.GetCmdlineUserArgs();
+            // The game normally renders 3D at its 1152x648 design viewport and
+            // stretches 2D UI. For the explicit high-resolution benchmark, move
+            // the root window's scale base with the physical window so 3D really
+            // renders at the requested pixel dimensions.
+            var rootWindow = GetWindow();
+            if (reviewWindowSize != new Vector2I(1152, 648)) rootWindow.ContentScaleSize = reviewWindowSize;
             var outputArg = args.FirstOrDefault(arg => arg.StartsWith("--review-output-dir=", StringComparison.Ordinal));
             var output = outputArg is null
                 ? Path.Combine(ProjectSettings.GlobalizePath("res://../.."), "artifacts", "jitter-issue-93", "realtime-review-issue93-fix")
@@ -33,11 +49,32 @@ public partial class RideJitterRealtimeReviewTest : Node
             var riderCountArg = args.FirstOrDefault(arg => arg.StartsWith("--bike-bench-visible-riders=", StringComparison.Ordinal));
             var requestedRiderCount = riderCountArg is null ? 12
                 : int.Parse(riderCountArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
+            var powerArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-power-wkg=", StringComparison.Ordinal));
+            var requestedPowerWkg = powerArg is null ? 1.3
+                : double.Parse(powerArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
+            var profileArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-profile=", StringComparison.Ordinal));
+            _graphicsProfile = profileArg?.Split('=', 2)[1] ?? "baseline";
+            var routeArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-route=", StringComparison.Ordinal));
+            _routeId = routeArg?.Split('=', 2)[1] ?? _routeId;
+            var cameraArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-camera=", StringComparison.Ordinal));
+            _cameraView = cameraArg?.Split('=', 2)[1] ?? _cameraView;
+            var startDistanceArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-start-distance=", StringComparison.Ordinal));
+            var startDistanceMeters = startDistanceArg is null ? 280d
+                : double.Parse(startDistanceArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
+            var clipFramesArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-clip-frames=", StringComparison.Ordinal));
+            var clipFrameCount = clipFramesArg is null ? 90
+                : int.Parse(clipFramesArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
             if (requestedRiderCount < 1 || requestedRiderCount > 32)
                 throw new ArgumentOutOfRangeException(nameof(requestedRiderCount), "Specify between 1 and 32 total riders.");
+            if (requestedPowerWkg is < 0.5 or > 20)
+                throw new ArgumentOutOfRangeException(nameof(requestedPowerWkg), "Specify 0.5 to 20.0 W/kg for the isolated dummy trainer.");
+            if (clipFrameCount < 0 || clipFrameCount > 300)
+                throw new ArgumentOutOfRangeException(nameof(clipFrameCount), "Specify 0 to 300 motion frames.");
             Directory.CreateDirectory(output);
             var screen = GD.Load<PackedScene>("res://Scenes/RideScreen.tscn").Instantiate();
+            _rideScreen = screen;
             AddChild(screen);
+            ApplyGraphicsProfile(screen, _graphicsProfile);
             await Settle(30);
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
             DisplayServer.WindowSetSize(reviewWindowSize);
@@ -49,10 +86,11 @@ public partial class RideJitterRealtimeReviewTest : Node
             var expectedViewportSize = new Vector2(reviewWindowSize.X, reviewWindowSize.Y);
             if (actualWindowSize != reviewWindowSize || viewportSize != expectedViewportSize)
                 throw new InvalidOperationException($"Benchmark needs a matched {reviewWindowSize} window and viewport; actual window={actualWindowSize}, viewport={viewportSize}, content scale={mainWindow.ContentScaleFactor}, final transform={screen.GetViewport().GetFinalTransform()}.");
+            RenderingServer.ViewportSetMeasureRenderTime(screen.GetViewport().GetViewportRid(), true);
 
             GameBootstrap.Settings.DebugModeEnabled = true;
             GameBootstrap.Settings.DummyTrainer.Mode = "W/kg";
-            GameBootstrap.Settings.DummyTrainer.WattsPerKg = 1.3;
+            GameBootstrap.Settings.DummyTrainer.WattsPerKg = requestedPowerWkg;
             GameBootstrap.Settings.Recording.OutputFolder = Path.Combine(output, "fit");
             GameBootstrap.Settings.DummyTrainer.CadenceRpm = 85;
             GameBootstrap.ConfigureFakeTrainerMode();
@@ -60,8 +98,13 @@ public partial class RideJitterRealtimeReviewTest : Node
             _world = screen.GetNode<RideWorldView>("RideWorldView");
             _world.AiRiderTargetCount = requestedRiderCount - 1;
             _world.AiRiderMaximumCount = requestedRiderCount - 1;
-            if (!await _session.StartTrainerSessionAsync(RouteCatalog.GetById("dunedin-one-way-oval-gardens")))
-                throw new InvalidOperationException("Could not start production RideScreen on the reported route.");
+            var selectedRoute = RouteCatalog.GetById(_routeId)
+                ?? throw new InvalidOperationException($"Unknown graphics review route: {_routeId}.");
+            _sceneSetupMs = (Time.GetTicksUsec() - sceneSetupStarted) / 1000d;
+            var routeLoadStarted = Time.GetTicksUsec();
+            if (!await _session.StartTrainerSessionAsync(selectedRoute))
+                throw new InvalidOperationException($"Could not start production RideScreen on route {_routeId}.");
+            _routeLoadMs = (Time.GetTicksUsec() - routeLoadStarted) / 1000d;
             var hud = screen.GetNode<HudController>("HudController");
             _hud = hud;
             hud.Show();
@@ -69,21 +112,26 @@ public partial class RideJitterRealtimeReviewTest : Node
             foreach (var window in screen.GetNode<StartPanelController>("StartPanel").GetChildren())
                 if (window is Window popup) popup.Hide();
             screen.GetNode<StartPanelController>("StartPanel").Hide();
-            _session.JumpToRouteDistance("280");
+            if (!Enum.TryParse<RiderCameraView>(_cameraView, true, out var requestedCameraView))
+                throw new ArgumentOutOfRangeException(nameof(_cameraView), _cameraView, "Unknown production RideScreen inspection camera.");
+            _session.JumpToRouteDistance(startDistanceMeters.ToString("F0", CultureInfo.InvariantCulture));
             _session.ConfirmDebugDistanceJump();
             hud.HideDebugJumpConfirmation();
             hud.SetRecordingState(false, false);
-            _world.SelectCameraInspectionView(RiderCameraView.RearThreeQuarter);
-            var warmupFrames = 0;
-            while (warmupFrames < 3600 &&
-                   (_session.CurrentRideState.DistanceMeters < 360 || _session.CurrentRideState.VirtualSpeedKph < 18))
+            _world.SelectCameraInspectionView(requestedCameraView);
+            hud.SetStatus(string.Empty);
+            var targetDistance = startDistanceMeters + 80;
+            var warmupStarted = Time.GetTicksUsec();
+            while (_warmupFrames < 3600 &&
+                   (_session.CurrentRideState.DistanceMeters < targetDistance || _session.CurrentRideState.VirtualSpeedKph < 18))
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                warmupFrames++;
+                _warmupFrames++;
             }
-            if (_session.CurrentRideState.DistanceMeters is < 360 or > 450 ||
+            _warmupMs = (Time.GetTicksUsec() - warmupStarted) / 1000d;
+            if (_session.CurrentRideState.DistanceMeters < targetDistance ||
                 _session.CurrentRideState.VirtualSpeedKph is < 18 or > 23)
-                throw new InvalidOperationException($"Warmup missed the diagnostic section/speed: distance={_session.CurrentRideState.DistanceMeters:F1}m, speed={_session.CurrentRideState.VirtualSpeedKph:F1}km/h.");
+                throw new InvalidOperationException($"Warmup missed route section/speed: route={_routeId}, distance={_session.CurrentRideState.DistanceMeters:F1}m target={targetDistance:F1}m, speed={_session.CurrentRideState.VirtualSpeedKph:F1}km/h.");
 
             var riders = FindAll<CyclistVisual>(_world).ToArray();
             if (riders.Length < requestedRiderCount || riders.Any(rider => !rider.UsesImportedModel))
@@ -93,7 +141,15 @@ public partial class RideJitterRealtimeReviewTest : Node
             foreach (var rider in riders.Skip(requestedRiderCount)) rider.Visible = false;
             var visibleRiders = riders.Where(rider => rider.Visible).ToArray();
             var screenIndex = DisplayServer.WindowGetCurrentScreen();
-            GD.Print($"[RideJitterReview] route={_session.CurrentRoute?.Id} visibleRiderCount={visibleRiders.Length} totalRiderNodes={riders.Length} window={DisplayServer.WindowGetSize()} viewport={screen.GetViewport().GetVisibleRect().Size} contentScale={mainWindow.ContentScaleFactor} finalTransform={screen.GetViewport().GetFinalTransform()} windowMode={DisplayServer.WindowGetMode()} screen={screenIndex} refreshHz={DisplayServer.ScreenGetRefreshRate(screenIndex)} vsync={DisplayServer.WindowGetVsyncMode()} renderer={RenderingServer.GetCurrentRenderingDriverName()} cpu={OS.GetName()} {OS.GetProcessorName()} gpu={RenderingServer.GetVideoAdapterName()} videoMemoryBytes={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)}");
+            GD.Print($"[RideJitterReview] route={_session.CurrentRoute?.Id} profile={_graphicsProfile} camera={requestedCameraView} visibleRiderCount={visibleRiders.Length} totalRiderNodes={riders.Length} window={DisplayServer.WindowGetSize()} viewport={screen.GetViewport().GetVisibleRect().Size} contentScale={mainWindow.ContentScaleFactor} finalTransform={screen.GetViewport().GetFinalTransform()} windowMode={DisplayServer.WindowGetMode()} screen={screenIndex} refreshHz={DisplayServer.ScreenGetRefreshRate(screenIndex)} vsync={DisplayServer.WindowGetVsyncMode()} renderer={RenderingServer.GetCurrentRenderingMethod()} driver={RenderingServer.GetCurrentRenderingDriverName()} cpu={OS.GetName()} {OS.GetProcessorName()} gpu={RenderingServer.GetVideoAdapterName()} videoMemoryBytes={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)}");
+
+            // Save matched in-game review media outside the measured intervals.
+            hud.SetDebugDisplayEnabled(false);
+            hud.SetStatus(string.Empty);
+            await Settle(12);
+            CaptureViewport(screen.GetViewport(), Path.Combine(output, $"ride-screen-{_graphicsProfile}.png"));
+            hud.SetDebugDisplayEnabled(true);
+            await Settle(12);
 
             // Alternating the same live ride makes cadence, steering, HUD and scenery
             // comparable while the baked animation update is isolated.
@@ -106,13 +162,22 @@ public partial class RideJitterRealtimeReviewTest : Node
             var csvPath = Path.Combine(output, "ride-jitter-realtime.csv");
             File.WriteAllText(csvPath, _csv.ToString(), new UTF8Encoding(false));
             WriteSummary(csvPath, Path.Combine(output, "summary.txt"));
+            WriteMetadata(output, screen, mainWindow, requestedRiderCount, _graphicsProfile);
+            if (clipFrameCount > 0)
+            {
+                _recording = false;
+                hud.SetDebugDisplayEnabled(false);
+                hud.SetStatus(string.Empty);
+                await Settle(6);
+                await CaptureMotionFrames(screen.GetViewport(), output, clipFrameCount);
+            }
             GD.Print($"[RideJitterReview] PASS: captured live variable-frame RideScreen data at {csvPath}");
-            GetTree().Quit(0);
+            await ShutdownAndQuit(0);
         }
         catch (Exception error)
         {
             GD.PushError($"[RideJitterReview] FAIL: {error}");
-            GetTree().Quit(1);
+            await ShutdownAndQuit(1);
         }
     }
 
@@ -144,7 +209,9 @@ public partial class RideJitterRealtimeReviewTest : Node
             .Append(camera.View).Append(',').Append(camera.ClearanceResult).Append(',')
             .Append(Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)).Append(',')
             .Append(Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame)).Append(',')
-            .Append(Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)).AppendLine();
+            .Append(Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)).Append(',')
+            .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()))).Append(',')
+            .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()))).AppendLine();
     }
 
     private async Task CapturePhase(string phase, int seconds, string output, bool motion = false)
@@ -190,6 +257,8 @@ public partial class RideJitterRealtimeReviewTest : Node
             var drawCalls = rows.Select(fields => N(fields, 38)).Order().ToArray();
             var renderObjects = rows.Select(fields => N(fields, 39)).Order().ToArray();
             var videoMemory = rows.Select(fields => N(fields, 40)).Order().ToArray();
+            var renderCpu = rows.Select(fields => N(fields, 41)).Where(value => value > 0).Order().ToArray();
+            var renderGpu = rows.Select(fields => N(fields, 42)).Where(value => value > 0).Order().ToArray();
             var boundsWidth = Range(rows, 24);
             var boundsHeight = Range(rows, 25);
             var boundsDepth = Range(rows, 26);
@@ -203,6 +272,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             output.AppendLine($"{phase.Key}: frames={delta.Length}, dt p50/p95/p99/max={Pct(delta,.50):F2}/{Pct(delta,.95):F2}/{Pct(delta,.99):F2}/{delta[^1]:F2} ms, >17ms={slowFrames}, >=33.33ms={spikes}");
             output.AppendLine($"  median FPS={1000 / Pct(delta,.50):F2}; process p50/p95={Pct(process,.50):F2}/{Pct(process,.95):F2} ms; physics p50/p95={Pct(physics,.50):F2}/{Pct(physics,.95):F2} ms");
             output.AppendLine($"  draw calls p50/p95/max={Pct(drawCalls,.50):F0}/{Pct(drawCalls,.95):F0}/{drawCalls[^1]:F0}; render objects p50/p95={Pct(renderObjects,.50):F0}/{Pct(renderObjects,.95):F0}; renderer video memory p50/p95/max={Pct(videoMemory,.50) / 1048576:F1}/{Pct(videoMemory,.95) / 1048576:F1}/{videoMemory[^1] / 1048576:F1} MiB");
+            output.AppendLine($"  measured render CPU p50/p95={(renderCpu.Length == 0 ? "n/a" : $"{Pct(renderCpu,.50):F2}/{Pct(renderCpu,.95):F2} ms")}; measured render GPU p50/p95={(renderGpu.Length == 0 ? "n/a" : $"{Pct(renderGpu,.50):F2}/{Pct(renderGpu,.95):F2} ms")}");
             output.AppendLine($"  actual world-bounds range m: width={boundsWidth:F4}, height={boundsHeight:F4}, depth={boundsDepth:F4}; cached root-local bounds range={stableBoundsRange:F6}; safe-rect component range={safeRect:F5}");
             output.AppendLine($"  desired camera-rider world-offset ranges m={relativeDesired[0]:F4}/{relativeDesired[1]:F4}/{relativeDesired[2]:F4}; camera-rider world-offset ranges m={relativeCamera[0]:F4}/{relativeCamera[1]:F4}/{relativeCamera[2]:F4}; camera-distance range={cameraDistanceRange:F4}m");
         }
@@ -215,11 +285,146 @@ public partial class RideJitterRealtimeReviewTest : Node
     private static double Range(string[][] rows, int index) => rows.Max(row => N(row, index)) - rows.Min(row => N(row, index));
     private static double RangeRelative(string[][] rows, int camera, int rider) =>
         rows.Max(row => N(row, camera) - N(row, rider)) - rows.Min(row => N(row, camera) - N(row, rider));
+    private static Vector2I ParseWindowSize(string value)
+    {
+        var parts = value.Split('x', 'X');
+        if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var width) ||
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var height) || width < 800 || height < 450)
+            throw new ArgumentOutOfRangeException(nameof(value), value, "Use --graphics-v2-window=WIDTHxHEIGHT at 800×450 or larger.");
+        return new Vector2I(width, height);
+    }
     private static T[] FindAll<T>(Node node) where T : Node
     {
         var found = node is T match ? new[] { match } : Array.Empty<T>();
         return found.Concat(node.GetChildren().SelectMany(FindAll<T>)).ToArray();
     }
+    private static void ApplyGraphicsProfile(Node screen, string profile)
+    {
+        if (profile == "baseline") return;
+        var method = RenderingServer.GetCurrentRenderingMethod();
+        var viewport = screen.GetViewport();
+        var environmentNode = FindAll<WorldEnvironment>(screen).FirstOrDefault()
+            ?? throw new InvalidOperationException("RideScreen did not create a WorldEnvironment.");
+        var environment = environmentNode.Environment?.Duplicate(true) as Godot.Environment
+            ?? throw new InvalidOperationException("RideScreen WorldEnvironment was missing its environment resource.");
+        environmentNode.Environment = environment;
+
+        switch (profile)
+        {
+            case "compatibility-ao-msaa":
+                RequireRenderer(method, "gl_compatibility", profile);
+                viewport.Msaa3D = Viewport.Msaa.Msaa4X;
+                environment.SsaoEnabled = true;
+                environment.SsaoRadius = 1.0f;
+                environment.SsaoIntensity = 1.2f;
+                environment.SsaoPower = 1.5f;
+                break;
+            case "mobile-msaa-ambient":
+                RequireRenderer(method, "mobile", profile);
+                viewport.Msaa3D = Viewport.Msaa.Msaa4X;
+                environment.AmbientLightEnergy = 0.72f;
+                environment.AmbientLightSkyContribution = 0.68f;
+                break;
+            case "forward-taa-ao":
+                RequireRenderer(method, "forward_plus", profile);
+                viewport.UseTaa = true;
+                environment.SsaoEnabled = true;
+                environment.SsaoRadius = 1.0f;
+                environment.SsaoIntensity = 1.2f;
+                environment.SsaoPower = 1.5f;
+                break;
+            case "forward-taa-ssil":
+                RequireRenderer(method, "forward_plus", profile);
+                viewport.UseTaa = true;
+                environment.SsaoEnabled = true;
+                environment.SsaoRadius = 1.0f;
+                environment.SsaoIntensity = 1.2f;
+                environment.SsaoPower = 1.5f;
+                environment.SsilEnabled = true;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown reversible graphics profile.");
+        }
+        GD.Print($"[GraphicsV2] applied reversible profile={profile} renderer={method}");
+    }
+
+    private static void RequireRenderer(string actual, string expected, string profile)
+    {
+        if (!string.Equals(actual, expected, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Graphics profile {profile} requires renderer {expected}, but Godot activated {actual}.");
+    }
+
+    private static void CaptureViewport(Viewport viewport, string path)
+    {
+        RenderingServer.ForceDraw(false);
+        var image = viewport.GetTexture().GetImage();
+        if (image.IsEmpty() || image.SavePng(path) != Error.Ok)
+            throw new IOException($"Could not save review screenshot: {path}");
+    }
+
+    private async Task CaptureMotionFrames(Viewport viewport, string output, int frameCount)
+    {
+        var directory = Path.Combine(output, "motion-frames");
+        Directory.CreateDirectory(directory);
+        var steeringDown = false;
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            var shouldSteer = frame >= 20 && frame < 60;
+            if (shouldSteer != steeringDown)
+            {
+                SendSteering(Key.Right, shouldSteer);
+                steeringDown = shouldSteer;
+            }
+            CaptureViewport(viewport, Path.Combine(directory, $"frame_{frame:D5}.png"));
+        }
+        if (steeringDown) SendSteering(Key.Right, false);
+        GD.Print($"[GraphicsV2] captured {frameCount} RideScreen motion frames at {directory}");
+    }
+
+    private void WriteMetadata(string output, Node screen, Window window, int riders, string profile)
+    {
+        var viewport = screen.GetViewport();
+        var index = DisplayServer.WindowGetCurrentScreen();
+        var lines = new[]
+        {
+            "engine=" + Engine.GetVersionInfo()["string"].AsString(),
+            "graphics_profile=" + profile,
+            "renderer=" + RenderingServer.GetCurrentRenderingMethod(),
+            "driver=" + RenderingServer.GetCurrentRenderingDriverName(),
+            "gpu=" + RenderingServer.GetVideoAdapterName(),
+            "cpu=" + OS.GetProcessorName(),
+            "route_id=" + _routeId,
+            "camera_view=" + _cameraView,
+            "actual_window=" + DisplayServer.WindowGetSize(),
+            "actual_viewport=" + viewport.GetVisibleRect().Size,
+            "content_scale=" + window.ContentScaleFactor.ToString(CultureInfo.InvariantCulture),
+            "final_transform=" + viewport.GetFinalTransform(),
+            "refresh_hz=" + DisplayServer.ScreenGetRefreshRate(index).ToString("F3", CultureInfo.InvariantCulture),
+            "vsync=" + DisplayServer.WindowGetVsyncMode(),
+            "visible_riders=" + riders.ToString(CultureInfo.InvariantCulture),
+            "test_power_wkg=" + GameBootstrap.Settings.DummyTrainer.WattsPerKg.ToString("F2", CultureInfo.InvariantCulture),
+            "scene_setup_ms=" + _sceneSetupMs.ToString("F1", CultureInfo.InvariantCulture),
+            "route_load_ms=" + _routeLoadMs.ToString("F1", CultureInfo.InvariantCulture),
+            "warmup_ms=" + _warmupMs.ToString("F1", CultureInfo.InvariantCulture),
+            "warmup_frames=" + _warmupFrames.ToString(CultureInfo.InvariantCulture)
+        };
+        File.WriteAllLines(Path.Combine(output, "metadata.txt"), lines, new UTF8Encoding(false));
+    }
+
+    private async Task ShutdownAndQuit(int exitCode)
+    {
+        _recording = false;
+        if (_rideScreen is not null && GodotObject.IsInstanceValid(_rideScreen)) _rideScreen.QueueFree();
+        _session = null;
+        _world = null;
+        _hud = null;
+        _rideScreen = null;
+        await Settle(3);
+        RenderingServer.ForceSync();
+        GetTree().Quit(exitCode);
+    }
+
     private static void SendSteering(Key key, bool pressed) => Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
     private async Task Settle(int frames) { for (var i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 }
