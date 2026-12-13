@@ -1,6 +1,6 @@
 # Godot 4.6.2 performance and route baseline
 
-Captured on 2026-12-13 before changing the project toolchain. Baseline source commit: `3c531c28a4e2117e9a50710492d6989fdfaf0de7` (merged Phase 1 main). This is the comparison point for the Godot 4.8 upgrade.
+Captured on 2026-12-13 before changing the project toolchain. Baseline source commit: `3c531c28a4e2117e9a50710492d6989fdfaf0de7` (merged Phase 1 main). This is the comparison point for the Godot 4.8 upgrade. The original single-run measurements below are preserved; the later four-repeat, exact-window comparison is in [`../controlled-window/README.md`](../controlled-window/README.md).
 
 ## Machine and runtime
 
@@ -39,7 +39,7 @@ The current machine is GPU or system limited around 30 FPS in this 12-rider scen
 - [`pine-hill/`](pine-hill/) includes the production Pine Hill ride review, lap evidence, and `pine-render-performance-final.csv`. The 4.6.2 run completed 3 laps (3,974.7 m; 215 FIT samples; 3,979.0 m recorded) and reported median FPS 42.4, p95 frame time 26.30 ms, maximum 1,461,216 primitives / 1,333 draw calls, and peak renderer video memory 222.3 MiB.
 - [`gravel/`](gravel/) includes representative production Gravel route captures. The gravel RideScreen review completed 37 assertions.
 - [`mtb-xc/`](mtb-xc/) includes representative MTB and XC captures plus motion CSVs from the full MTB/XC review.
-- [`velodrome/`](velodrome/) includes matched 1152x648 Velodrome RideScreen debug-on and debug-off views.
+- [`velodrome/`](velodrome/) includes initial matched 1152x648 Velodrome RideScreen debug-on and debug-off views. The expanded 267-assertion windowed/maximized/fullscreen review was later run against this exact Godot 4.6.2 parent checkout and is summarized in [`../controlled-window/README.md`](../controlled-window/README.md).
 - [`dunedin-12-riders-godot-4.6.2.log`](dunedin-12-riders-godot-4.6.2.log) and [`velodrome-godot-4.6.2.log`](velodrome-godot-4.6.2.log) preserve engine/runtime logs.
 
 These are production route and RideScreen flows driven by the project's simulated/test inputs; they do not establish physical trainer, BLE, ANT+, or Strava interoperability. Run the same scenarios and capture settings under 4.8 before drawing conclusions. Compare gameplay visually alongside timing data because average FPS alone can conceal hitching.

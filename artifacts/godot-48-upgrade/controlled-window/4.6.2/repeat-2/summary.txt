@@ -1,0 +1,15 @@
+animated-baseline: frames=378, dt p50/p95/p99/max=30.95/37.84/43.54/46.68 ms, >17ms=378, >=33.33ms=59
+  median FPS=32.31; process p50/p95=34.77/55.96 ms; physics p50/p95=0.03/0.06 ms
+  draw calls p50/p95/max=1623/1680/1684; render objects p50/p95=2334/2392; renderer video memory p50/p95/max=175.4/175.4/175.4 MiB
+  actual world-bounds range m: width=0.0213, height=0.1848, depth=0.2582; cached root-local bounds range=0.000000; safe-rect component range=0.00000
+  desired camera-rider world-offset ranges m=0.0646/0.0075/0.0414; camera-rider world-offset ranges m=0.0741/0.0074/0.0411; camera-distance range=0.0406m
+skeletal-sampling-disabled: frames=418, dt p50/p95/p99/max=28.57/30.24/31.94/32.52 ms, >17ms=418, >=33.33ms=0
+  median FPS=35.00; process p50/p95=30.73/37.08 ms; physics p50/p95=0.04/0.04 ms
+  draw calls p50/p95/max=1624/1667/1676; render objects p50/p95=2335/2380; renderer video memory p50/p95/max=175.4/175.4/175.4 MiB
+  actual world-bounds range m: width=0.0065, height=0.1786, depth=0.2539; cached root-local bounds range=0.000000; safe-rect component range=0.00000
+  desired camera-rider world-offset ranges m=0.0282/0.0044/0.0240; camera-rider world-offset ranges m=0.0367/0.0032/0.0236; camera-distance range=0.0224m
+animated-restart-steer-coast: frames=403, dt p50/p95/p99/max=30.00/30.30/31.16/31.42 ms, >17ms=403, >=33.33ms=0
+  median FPS=33.33; process p50/p95=31.66/35.45 ms; physics p50/p95=0.03/0.08 ms
+  draw calls p50/p95/max=1673/1699/1704; render objects p50/p95=2385/2411; renderer video memory p50/p95/max=175.4/175.4/175.4 MiB
+  actual world-bounds range m: width=0.0455, height=0.1916, depth=0.2592; cached root-local bounds range=0.000000; safe-rect component range=0.00000
+  desired camera-rider world-offset ranges m=0.0735/0.0139/0.0757; camera-rider world-offset ranges m=0.1260/0.0128/0.0667; camera-distance range=0.0665m

@@ -17,16 +17,21 @@ The official Windows Mono editor archive SHA-512 is `949d5e8cb5c6e59d6c62ba925e4
 
 ## Performance comparison
 
-| Scenario | Godot 4.6.2 baseline | Godot 4.8 | Change |
-|---|---:|---:|---:|
-| Road RideScreen, 12 visible imported riders, animated median frame time | 29.19 ms | 33.33 ms | +14.2% |
-| Road RideScreen, skeletal sampling disabled, median frame time | 27.78 ms | 31.48 ms | +13.3% |
-| Road RideScreen, restart/steer/coast, median frame time | 29.63 ms | 33.33 ms | +12.5% |
-| Pine Hill, median FPS | 42.4 | 42.7 | +0.7% |
-| Pine Hill, p95 frame time | 26.30 ms | 24.71 ms | −6.0% |
-| Pine Hill, peak renderer video memory | 222.3 MiB | 223.8 MiB | +0.7% |
+The corrected [common-window comparison](../controlled-window/README.md) contains four repeats per engine, with window and logical viewport guarded at 1152×648. Its pooled 12-rider results are:
 
-Three Godot 4.8 road runs completed the same live 12-rider scenario. The original harness requested a 1500×900 window; Godot reported actual windows of 1177×670 and 1280×720 in those runs. Even when the harness was temporarily changed to request 1152×648, application window settings kept the reported size at 1280×720. The 4.6.2 evidence records 1152×648, so the 12–14% higher medians are a warning for follow-up, not a strictly resolution-matched regression measurement. The [repeated run](road-12-riders/repeat-2/summary.txt) and [1152×648-request run](road-12-riders/window-request-1152/summary.txt) preserve that evidence. Godot's render-video-memory counter is not total physical VRAM. Pine Hill completed three laps (3,976.2 m; 215 FIT samples; 3,980.2 m recorded) and passed 26 assertions. Generated FIT files stayed in D: temporary storage and are not committed.
+| Road RideScreen phase | Godot 4.6.2 p50 / p95 | Godot 4.8 p50 / p95 | Median FPS, 4.6.2 → 4.8 |
+|---|---:|---:|---:|
+| Animated baseline | 30.56 / 36.11 ms | 30.56 / 35.71 ms | 32.73 → 32.73 |
+| Skeletal sampling disabled | 28.57 / 35.71 ms | 30.56 / 38.10 ms | 35.00 → 32.73 |
+| Animated restart, steer, coast | 30.00 / 34.72 ms | 33.33 / 39.82 ms | 33.33 → 30.00 |
+
+| Pine Hill metric | Godot 4.6.2 | Godot 4.8 | Change |
+|---|---:|---:|---:|
+| Median FPS | 42.4 | 42.7 | +0.7% |
+| p95 frame time | 26.30 ms | 24.71 ms | −6.0% |
+| Peak renderer video memory | 222.3 MiB | 223.8 MiB | +0.7% |
+
+Regular animated-baseline timing is unchanged. The steer/restart phase is consistently slower under 4.8 in all four repeats: p50 +11.1%, p95 +14.7%, and median FPS −10.0%, with a 41.3-point rise in frames at or above 33.33 ms. Treat this as an unresolved performance concern; the upgrade is not yet accepted for merge. Godot's render-video-memory counter is not total physical VRAM. Pine Hill completed three laps (3,976.2 m; 215 FIT samples; 3,980.2 m recorded) and passed 26 assertions. Generated FIT files stayed in D: temporary storage and are not committed.
 
 ## Production route evidence
 
@@ -34,11 +39,15 @@ Three Godot 4.8 road runs completed the same live 12-rider scenario. The origina
 - Pine Hill: [`pine-render-performance-final.csv`](pine-hill/pine-render-performance-final.csv), [`pine-ride-298m.png`](pine-hill/pine-ride-298m.png), and lap seam captures.
 - Gravel: representative [RideScreen view](gravel-1152x648-debug-False.png), [12000 m checkpoint](gravel-visual-checkpoint-12000m.png), and steering trace.
 - MTB/XC: [`mtb-xc/`](mtb-xc/) contains route-browser and jump captures, three short chase videos, and motion data.
-- Velodrome: [the initial road/ghost view](../../baseline/velodrome/) remains the matched 4.6.2 evidence. The full Godot 4.8 visible review failed on a HUD layout check described below; the headless Velodrome production regression passes.
+- Velodrome: both engines passed the expanded 267-assertion visible review. Matched window, viewport, content scale, and HUD geometry logs plus screenshots are in [`controlled-window/`](../controlled-window/).
 
-## Unresolved regression and limitations
+## Acceptance review and remaining limitations
 
-The visible Velodrome review passes the road-route and ghost-time checks, then fails when its 1280×720 layout step runs on this 1152×648 display. Under 4.6.2 the same harness and machine pass with the top HUD at `(798, 12)` and size `(344, 236)`. Under 4.8 the panel is `(796, -19)` at the reported 1152×648 viewport, putting 19 pixels above the top edge. The scene and HUD source/resource are unchanged in this upgrade. This is a newly observed 4.8 visible-layout regression and remains unresolved; the engine-upgrade PR must stay unmerged until it is investigated or a supported test environment demonstrates it is not user-visible.
+The visible regression is fixed. When the top HUD's content minimum grew beyond its scene size, the size update moved the top edge while preserving the lower edge. `HudController` now restores the panel's current position after applying the minimum height. The strict viewport-fit, no-overlap, and feedback-containment assertions pass on both engines. Before the fix, Godot 4.8 reported y = −19 px; after the fix both engines report `(798, 12)`, size `(344, 236)` at the 1280×720 window / 1152×648 viewport case.
+
+The measured steering/restart slowdown remains an acceptance concern. Normal animated-baseline timing is unchanged, but the active steering phase is about 10% lower in median FPS. The PR remains draft and unmerged while the owner reviews whether that measured tradeoff is acceptable.
+
+Setup installers were built and checked but not executed. `WindowsSandbox.exe` and Hyper-V `Get-VM` are unavailable in this session, and querying the Windows Sandbox optional feature requires elevation. No disposable Windows profile or VM was available. The documented safety rule prohibits running Setup against the owner's account because it changes shared uninstall registration and shortcuts. Installer execution is therefore not claimed.
 
 Other graphical tests report renderer/GLES RID leak diagnostics at process teardown. The same category of headless renderer teardown diagnostics was present in 4.6.2 comparison runs. No changes to the Compatibility renderer or Windows driver were made.
 

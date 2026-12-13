@@ -75,6 +75,11 @@ public partial class VelodromeRideScreenReviewTest : Node
                     AssertHudContentWithinWindow(ride, hud, $"{size.X}x{size.Y} ghost and segment status");
                     Capture($"road-segment-ghost-{size.X}x{size.Y}-debug-{debug}.png");
                 }
+                DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
+                hud.SetDebugDisplayEnabled(false);
+                await Settle(.5);
+                AssertHudContentWithinWindow(ride, hud, "maximized road ghost and segment status");
+                Capture("road-segment-ghost-maximized.png");
                 DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
                 hud.SetDebugDisplayEnabled(false);
                 await Settle(.5);
@@ -90,6 +95,25 @@ public partial class VelodromeRideScreenReviewTest : Node
             if (!await session.StartTrainerSessionAsync(track, RideActivityMode.Flying200))
                 throw new InvalidOperationException("Could not start the production velodrome dummy ride.");
             ShowRide(ride, hud);
+            if (!IsHeadless)
+            {
+                DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
+                DisplayServer.WindowSetSize(new Vector2I(1152, 648));
+                await Settle(.5);
+                AssertHudContentWithinWindow(ride, hud, "windowed velodrome");
+                Capture("velodrome-windowed.png");
+                DisplayServer.WindowSetMode(DisplayServer.WindowMode.Maximized);
+                await Settle(.5);
+                AssertHudContentWithinWindow(ride, hud, "maximized velodrome");
+                Capture("velodrome-maximized.png");
+                DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
+                await Settle(.5);
+                AssertHudContentWithinWindow(ride, hud, "fullscreen velodrome");
+                Capture("velodrome-fullscreen.png");
+                DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
+                DisplayServer.WindowSetSize(new Vector2I(1152, 648));
+                await Settle(.3);
+            }
             GameFeaturesPreference.Set(false);
             var achievementToast = hud.GetNode<Control>("AchievementNotification");
             hud.ShowAchievementNotification("Must respect the disabled preference");
@@ -393,10 +417,13 @@ public partial class VelodromeRideScreenReviewTest : Node
     private void AssertHudContentWithinWindow(Control screen, HudController hud, string context)
     {
         var viewport = screen.GetViewportRect();
-        var panel = hud.GetNode<Control>("TopHudPanel").GetGlobalRect();
+        var topHud = hud.GetNode<Control>("TopHudPanel");
+        var panel = topHud.GetGlobalRect();
         var route = hud.GetNode<Control>("RouteGradientInset").GetGlobalRect();
 		var ghostControl = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/GhostIndicator");
 		var ghost = ghostControl.GetGlobalRect();
+		var window = screen.GetWindow();
+		GD.Print($"[VelodromeRideScreenReview] geometry {context}: window={window.Size} mode={window.Mode} screen={window.CurrentScreen} display={DisplayServer.ScreenGetSize(window.CurrentScreen)} usable={DisplayServer.ScreenGetUsableRect(window.CurrentScreen)} viewport={viewport} windowViewport={window.GetVisibleRect()} contentScale={window.ContentScaleFactor} screenScale={DisplayServer.ScreenGetScale(window.CurrentScreen)} canvas={screen.GetCanvasTransform()} final={screen.GetViewport().GetFinalTransform()} panelLocal={topHud.Position}/{topHud.Size} panelScale={topHud.Scale} panelAnchors=({topHud.AnchorLeft},{topHud.AnchorTop},{topHud.AnchorRight},{topHud.AnchorBottom}) panelOffsets=({topHud.OffsetLeft},{topHud.OffsetTop},{topHud.OffsetRight},{topHud.OffsetBottom}) panelGlobal={panel} panelMinimum={topHud.GetCombinedMinimumSize()}");
 		Assert(panel.Position.Y >= viewport.Position.Y && panel.End.Y <= viewport.End.Y + 1,
 			$"top HUD panel fits the window at {context}: panel={panel}, viewport={viewport}");
         Assert(!panel.Intersects(route), $"top HUD and route inset do not overlap at {context}");

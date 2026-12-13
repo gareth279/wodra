@@ -21,8 +21,9 @@ public partial class RideJitterRealtimeReviewTest : Node
     {
         try
         {
+            var reviewWindowSize = new Vector2I(1152, 648);
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
-            DisplayServer.WindowSetSize(new Vector2I(1500, 900));
+            DisplayServer.WindowSetSize(reviewWindowSize);
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
             var args = OS.GetCmdlineUserArgs();
             var outputArg = args.FirstOrDefault(arg => arg.StartsWith("--review-output-dir=", StringComparison.Ordinal));
@@ -38,6 +39,16 @@ public partial class RideJitterRealtimeReviewTest : Node
             var screen = GD.Load<PackedScene>("res://Scenes/RideScreen.tscn").Instantiate();
             AddChild(screen);
             await Settle(30);
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
+            DisplayServer.WindowSetSize(reviewWindowSize);
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Enabled);
+            await Settle(30);
+            var mainWindow = GetWindow();
+            var viewportSize = screen.GetViewport().GetVisibleRect().Size;
+            var actualWindowSize = DisplayServer.WindowGetSize();
+            var expectedViewportSize = new Vector2(reviewWindowSize.X, reviewWindowSize.Y);
+            if (actualWindowSize != reviewWindowSize || viewportSize != expectedViewportSize)
+                throw new InvalidOperationException($"Benchmark needs a matched {reviewWindowSize} window and viewport; actual window={actualWindowSize}, viewport={viewportSize}, content scale={mainWindow.ContentScaleFactor}, final transform={screen.GetViewport().GetFinalTransform()}.");
 
             GameBootstrap.Settings.DebugModeEnabled = true;
             GameBootstrap.Settings.DummyTrainer.Mode = "W/kg";
@@ -82,7 +93,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             foreach (var rider in riders.Skip(requestedRiderCount)) rider.Visible = false;
             var visibleRiders = riders.Where(rider => rider.Visible).ToArray();
             var screenIndex = DisplayServer.WindowGetCurrentScreen();
-            GD.Print($"[RideJitterReview] route={_session.CurrentRoute?.Id} visibleRiderCount={visibleRiders.Length} totalRiderNodes={riders.Length} window={DisplayServer.WindowGetSize()} windowMode={DisplayServer.WindowGetMode()} screen={screenIndex} refreshHz={DisplayServer.ScreenGetRefreshRate(screenIndex)} vsync={DisplayServer.WindowGetVsyncMode()} renderer={RenderingServer.GetCurrentRenderingDriverName()} cpu={OS.GetName()} {OS.GetProcessorName()} gpu={RenderingServer.GetVideoAdapterName()} videoMemoryBytes={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)}");
+            GD.Print($"[RideJitterReview] route={_session.CurrentRoute?.Id} visibleRiderCount={visibleRiders.Length} totalRiderNodes={riders.Length} window={DisplayServer.WindowGetSize()} viewport={screen.GetViewport().GetVisibleRect().Size} contentScale={mainWindow.ContentScaleFactor} finalTransform={screen.GetViewport().GetFinalTransform()} windowMode={DisplayServer.WindowGetMode()} screen={screenIndex} refreshHz={DisplayServer.ScreenGetRefreshRate(screenIndex)} vsync={DisplayServer.WindowGetVsyncMode()} renderer={RenderingServer.GetCurrentRenderingDriverName()} cpu={OS.GetName()} {OS.GetProcessorName()} gpu={RenderingServer.GetVideoAdapterName()} videoMemoryBytes={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)}");
 
             // Alternating the same live ride makes cadence, steering, HUD and scenery
             // comparable while the baked animation update is isolated.
@@ -174,6 +185,11 @@ public partial class RideJitterRealtimeReviewTest : Node
         {
             var rows = phase.ToArray();
             var delta = rows.Select(fields => N(fields, 2)).Order().ToArray();
+            var process = rows.Select(fields => N(fields, 3)).Order().ToArray();
+            var physics = rows.Select(fields => N(fields, 4)).Order().ToArray();
+            var drawCalls = rows.Select(fields => N(fields, 38)).Order().ToArray();
+            var renderObjects = rows.Select(fields => N(fields, 39)).Order().ToArray();
+            var videoMemory = rows.Select(fields => N(fields, 40)).Order().ToArray();
             var boundsWidth = Range(rows, 24);
             var boundsHeight = Range(rows, 25);
             var boundsDepth = Range(rows, 26);
@@ -185,6 +201,8 @@ public partial class RideJitterRealtimeReviewTest : Node
             var spikes = delta.Count(value => value >= 33.33);
             var slowFrames = delta.Count(value => value > 17.0);
             output.AppendLine($"{phase.Key}: frames={delta.Length}, dt p50/p95/p99/max={Pct(delta,.50):F2}/{Pct(delta,.95):F2}/{Pct(delta,.99):F2}/{delta[^1]:F2} ms, >17ms={slowFrames}, >=33.33ms={spikes}");
+            output.AppendLine($"  median FPS={1000 / Pct(delta,.50):F2}; process p50/p95={Pct(process,.50):F2}/{Pct(process,.95):F2} ms; physics p50/p95={Pct(physics,.50):F2}/{Pct(physics,.95):F2} ms");
+            output.AppendLine($"  draw calls p50/p95/max={Pct(drawCalls,.50):F0}/{Pct(drawCalls,.95):F0}/{drawCalls[^1]:F0}; render objects p50/p95={Pct(renderObjects,.50):F0}/{Pct(renderObjects,.95):F0}; renderer video memory p50/p95/max={Pct(videoMemory,.50) / 1048576:F1}/{Pct(videoMemory,.95) / 1048576:F1}/{videoMemory[^1] / 1048576:F1} MiB");
             output.AppendLine($"  actual world-bounds range m: width={boundsWidth:F4}, height={boundsHeight:F4}, depth={boundsDepth:F4}; cached root-local bounds range={stableBoundsRange:F6}; safe-rect component range={safeRect:F5}");
             output.AppendLine($"  desired camera-rider world-offset ranges m={relativeDesired[0]:F4}/{relativeDesired[1]:F4}/{relativeDesired[2]:F4}; camera-rider world-offset ranges m={relativeCamera[0]:F4}/{relativeCamera[1]:F4}/{relativeCamera[2]:F4}; camera-distance range={cameraDistanceRange:F4}m");
         }
