@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory = $true)] [ValidateSet('opengl3', 'vulkan', 'd3d12')] [string] $Driver,
     [ValidateSet('baseline', 'compatibility-ao-msaa', 'mobile-msaa-ambient', 'forward-taa-ao', 'forward-taa-ssil')] [string] $Profile = 'baseline',
     [int] $GpuIndex = -1,
+    [ValidateSet('production','prototype')] [string] $VisualStudy,
+    [switch] $Explore,
     [int] $Repeats = 1,
     [string] $Route = 'dunedin-one-way-oval-gardens',
     [string] $Camera = 'RearThreeQuarter',
@@ -16,12 +18,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($Explore -and ($VisualStudy -ne 'prototype' -or $Repeats -ne 1)) { throw 'Explore needs one prototype run.' }
 $godot = (Resolve-Path -LiteralPath $GodotExe).Path
 $project = (Resolve-Path -LiteralPath 'src/IndoorCycling.Game').Path
 $gpuLabel = if ($GpuIndex -ge 0) { "gpu$GpuIndex" } else { 'gpu-auto' }
 $powerLabel = $PowerWkg.ToString('F1',[Globalization.CultureInfo]::InvariantCulture).Replace('.','p') + 'wkg'
 if ($PowerWkg -lt 0.5 -or $PowerWkg -gt 20) { throw 'PowerWkg must be between 0.5 and 20.' }
 $root = Join-Path (Resolve-Path -LiteralPath $OutputRoot).Path ("{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}" -f $Method, $Driver, $Profile, $gpuLabel, $Route, $Camera, $Window, $powerLabel)
+if ($VisualStudy) { $root = Join-Path $root "$VisualStudy-$VisibleRiders-riders" }
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 
 if ($Method -eq 'gl_compatibility' -and $Driver -ne 'opengl3') { throw 'Compatibility requires opengl3.' }
@@ -50,6 +54,8 @@ for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
         $args = @('--path', $project, '--scene', 'res://Tests/RideJitterRealtimeReviewTest.tscn', '--rendering-method', $Method, '--rendering-driver', $Driver)
         if ($GpuIndex -ge 0) { $args += @('--gpu-index', "$GpuIndex") }
         $args += @('--', '--require-userdata-under', $sandbox, "--graphics-v2-profile=$Profile", "--graphics-v2-route=$Route", "--graphics-v2-camera=$Camera", "--graphics-v2-start-distance=$($StartDistance.ToString([Globalization.CultureInfo]::InvariantCulture))", "--graphics-v2-power-wkg=$($PowerWkg.ToString([Globalization.CultureInfo]::InvariantCulture))", "--graphics-v2-window=$Window", "--graphics-v2-clip-frames=$ClipFrames", "--bike-bench-visible-riders=$VisibleRiders", "--review-output-dir=$out")
+        if ($VisualStudy) { $args += "--visual-study=$VisualStudy" }
+        if ($Explore) { $args += "--explore-visual-study" }
         Write-Host "[$Method/$Driver/$Profile] repeat $repeat/$Repeats -> $out"
         $processTimer = [System.Diagnostics.Stopwatch]::StartNew()
         & $godot @args *> (Join-Path $out 'launcher.log')

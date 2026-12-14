@@ -198,6 +198,24 @@ public partial class RiderFinishingSceneReviewTest : Node
             // starts; hide it again so production fit screenshots show only the rider.
             Find<CollectibleCatLayer>(world, "CollectibleCats")?.Hide();
             await Settle(2);
+            if (OS.GetCmdlineUserArgs().Contains("--rider-design-study"))
+            {
+                world.SetProcess(false);
+                foreach (var child in screen.GetChildren().OfType<CanvasItem>()) child.Hide();
+                foreach (var child in world.GetChildren().OfType<Node3D>())
+                    if (child != liveRider && child is not (Light3D or Camera3D)) child.Hide();
+                var environment = world.GetChildren().OfType<WorldEnvironment>().Single().Environment;
+                environment.BackgroundMode = Godot.Environment.BGMode.Color;
+                environment.BackgroundColor = new Color("aeb6b6");
+                environment.FogEnabled = false;
+                environment.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+                environment.AmbientLightColor = new Color("d1dee9");
+                environment.AmbientLightEnergy = .74f;
+                await CaptureRiderDesign(output,liveRider,camera,liveFrontWheel,liveRearWheel);
+                GD.Print("[RiderDesign] PASS");
+                GetTree().Quit(0);
+                return;
+            }
             if (!_skipCaptures)
                 await CaptureLiveLegPhases(output, world, liveRider, camera, hud, liveFrontWheel, liveRearWheel);
 
@@ -1057,6 +1075,63 @@ public partial class RiderFinishingSceneReviewTest : Node
         var index = skeleton.FindBone(boneName);
         if (index < 0) throw new InvalidOperationException($"Imported {boneName} bone is unavailable for garment review.");
         return skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(index).Origin;
+    }
+
+    private async Task CaptureRiderDesign(string output,CyclistVisual rider,Camera3D camera,Node3D front,Node3D rear)
+    {
+        rider.SetProcess(false);
+        rider.SetCustomization("Teal","Charcoal");
+        var ahead=(front.GlobalPosition-rear.GlobalPosition).Normalized();
+        var side=ahead.Cross(Vector3.Up).Normalized();
+        var center=(front.GlobalPosition+rear.GlobalPosition)*.5f+Vector3.Up*.49f;
+        camera.Fov=35;
+        foreach (bool concept in new[]{false,true})
+        {
+            if (concept)
+            {
+                Dress(Find<MeshInstance3D>(rider,"RiderJerseyShell")!,false);
+                Dress(Find<MeshInstance3D>(rider,"RiderBibShortsShell")!,true);
+            }
+            foreach (var phase in new[]{0,90,180,270})
+            {
+                rider.SetReviewCrankPhase(phase);
+                foreach (var (name,dir) in new[]{("front",ahead),("side",side),("rear",-ahead),
+                             ("quarter",(side*.72f+ahead).Normalized())})
+                {
+                    camera.GlobalPosition=center+dir*3.45f+Vector3.Up*.20f;
+                    camera.LookAt(center,Vector3.Up);
+                    await Settle(2);
+                    await Save(output,$"{(concept ? "kit" : "production")}-{name}-{phase:D3}.png");
+                }
+            }
+        }
+        static void Dress(MeshInstance3D shell,bool bib)
+        {
+            var source=shell.Mesh;
+            var bounds=source.GetAabb();
+            var study=new ArrayMesh();
+            for (int i=0;i<source.GetSurfaceCount();i++)
+            {
+                var arrays=source.SurfaceGetArrays(i);
+                var positions=arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                arrays[(int)Mesh.ArrayType.TexUV2]=positions.Select(p=>new Vector2(
+                    (p.X-bounds.Position.X)/bounds.Size.X,(p.Y-bounds.Position.Y)/bounds.Size.Y)).ToArray();
+                study.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles,arrays);
+            }
+            shell.Mesh=study;
+            for (int i=0;i<study.GetSurfaceCount();i++)
+            {
+                var material=new ShaderMaterial { Shader=GD.Load<Shader>("res://Assets/World/VisualStudy/kit-panel.gdshader") };
+                material.SetShaderParameter("panel",bib ? 2 : i==0 ? 0 : 1);
+                if (bib)
+                {
+                    material.SetShaderParameter("textile",new Color("20292d"));
+                    material.SetShaderParameter("inset",new Color("354044"));
+                    material.SetShaderParameter("piping",new Color("495552"));
+                }
+                shell.SetSurfaceOverrideMaterial(i,material);
+            }
+        }
     }
 
     private async Task CaptureFaceEvidence(string output, CyclistVisual rider, Skeleton3D skeleton,
