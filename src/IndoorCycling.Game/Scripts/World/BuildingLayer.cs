@@ -46,11 +46,11 @@ public partial class BuildingLayer : Node3D
         var corridor = sharedCorridor ?? new RoadCorridorGeometry(visualRoute, ProceduralRoad.WidthMeters,
             route.Capabilities.MaximumLateralOffsetMeters ?? ProceduralRoad.WidthMeters / 2 - riderMargin,
             riderMargin);
-        var facadeMaterial = SharedMaterial();
-        var roofMaterial = SharedMaterial();
-        var windowMaterial = SharedMaterial();
-        var doorMaterial = SharedMaterial();
-        var garageMaterial = SharedMaterial();
+        var facadeMaterial = SharedMaterial("Facade");
+        var roofMaterial = SharedMaterial("Roof");
+        var windowMaterial = SharedMaterial("Window");
+        var doorMaterial = SharedMaterial("Door");
+        var garageMaterial = SharedMaterial("Garage");
         var styles = (authoredStyles ?? []).ToDictionary(item => item.OsmId);
         SharedMaterialCount = 5;
         var groups = buildings.GroupBy(item => Math.Clamp((int)(item.NearestRouteDistanceMeters / ChunkLengthMeters),
@@ -226,9 +226,9 @@ public partial class BuildingLayer : Node3D
     }
 #endif
 
-    private static StandardMaterial3D SharedMaterial() => new()
+    private static StandardMaterial3D SharedMaterial(string name) => new()
     {
-        AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 0.92f,
+        ResourceName = name, AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 0.92f,
         CullMode = BaseMaterial3D.CullModeEnum.Disabled
     };
 

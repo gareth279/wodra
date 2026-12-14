@@ -9,7 +9,7 @@ using Godot;
 /// <summary>Real-time RideScreen frame and camera sampler for issue #93.</summary>
 public partial class RideJitterRealtimeReviewTest : Node
 {
-    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms\n");
+    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms,render_primitives,wall_frame_ms\n");
     private RideSessionNode? _session;
     private RideWorldView? _world;
     private HudController? _hud;
@@ -20,6 +20,7 @@ public partial class RideJitterRealtimeReviewTest : Node
     private string _phase = "setup";
     private bool _recording;
     private ulong _startedAt;
+    private ulong _lastFrameAt;
     private double _sceneSetupMs;
     private double _routeLoadMs;
     private double _warmupMs;
@@ -31,6 +32,8 @@ public partial class RideJitterRealtimeReviewTest : Node
         {
             var sceneSetupStarted = Time.GetTicksUsec();
             var args = OS.GetCmdlineUserArgs();
+            var studyArg = args.FirstOrDefault(arg => arg.StartsWith("--visual-study=", StringComparison.Ordinal));
+            var study = studyArg?.Split('=', 2)[1];
             var windowArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-window=", StringComparison.Ordinal));
             var reviewWindowSize = windowArg is null ? new Vector2I(1152, 648) : ParseWindowSize(windowArg.Split('=', 2)[1]);
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
@@ -123,14 +126,14 @@ public partial class RideJitterRealtimeReviewTest : Node
             var targetDistance = startDistanceMeters + 80;
             var warmupStarted = Time.GetTicksUsec();
             while (_warmupFrames < 3600 &&
-                   (_session.CurrentRideState.DistanceMeters < targetDistance || _session.CurrentRideState.VirtualSpeedKph < 18))
+                   (_session.CurrentRideState.DistanceMeters < targetDistance || (study is null && _session.CurrentRideState.VirtualSpeedKph < 18)))
             {
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 _warmupFrames++;
             }
             _warmupMs = (Time.GetTicksUsec() - warmupStarted) / 1000d;
             if (_session.CurrentRideState.DistanceMeters < targetDistance ||
-                _session.CurrentRideState.VirtualSpeedKph is < 18 or > 23)
+                (study is null && _session.CurrentRideState.VirtualSpeedKph is (< 18 or > 23)))
                 throw new InvalidOperationException($"Warmup missed route section/speed: route={_routeId}, distance={_session.CurrentRideState.DistanceMeters:F1}m target={targetDistance:F1}m, speed={_session.CurrentRideState.VirtualSpeedKph:F1}km/h.");
 
             var riders = FindAll<CyclistVisual>(_world).ToArray();
@@ -147,17 +150,36 @@ public partial class RideJitterRealtimeReviewTest : Node
             hud.SetDebugDisplayEnabled(false);
             hud.SetStatus(string.Empty);
             await Settle(12);
-            CaptureViewport(screen.GetViewport(), Path.Combine(output, $"ride-screen-{_graphicsProfile}.png"));
+            if (study == "prototype")
+            {
+                // Allow new camera transforms and vegetation instances to reach the render
+                // server while keeping the simulation, animation and chase pose identical.
+                var tree = GetTree();
+                tree.Paused = true;
+                try
+                {
+                    await CaptureStudyViews(output, "before");
+                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    new RouteVisualStudy(_world, _routeId).Apply();
+                    File.WriteAllText(Path.Combine(output, "art-setup-ms.txt"), timer.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture));
+                    await CaptureStudyViews(output, "after");
+                }
+                finally { tree.Paused = false; }
+            }
+            else CaptureViewport(screen.GetViewport(), Path.Combine(output, $"ride-screen-{_graphicsProfile}.png"));
             hud.SetDebugDisplayEnabled(true);
             await Settle(12);
 
             // Alternating the same live ride makes cadence, steering, HUD and scenery
             // comparable while the baked animation update is isolated.
             await CapturePhase("animated-baseline", 12, output);
-            foreach (var rider in riders) rider.RiderAnimationSamplingEnabled = false;
-            await CapturePhase("skeletal-sampling-disabled", 12, output);
-            foreach (var rider in riders) rider.RiderAnimationSamplingEnabled = true;
-            await CapturePhase("animated-restart-steer-coast", 12, output, motion: true);
+            if (study is null)
+            {
+                foreach (var rider in riders) rider.RiderAnimationSamplingEnabled = false;
+                await CapturePhase("skeletal-sampling-disabled", 12, output);
+                foreach (var rider in riders) rider.RiderAnimationSamplingEnabled = true;
+                await CapturePhase("animated-restart-steer-coast", 12, output, motion: true);
+            }
 
             var csvPath = Path.Combine(output, "ride-jitter-realtime.csv");
             File.WriteAllText(csvPath, _csv.ToString(), new UTF8Encoding(false));
@@ -169,9 +191,16 @@ public partial class RideJitterRealtimeReviewTest : Node
                 hud.SetDebugDisplayEnabled(false);
                 hud.SetStatus(string.Empty);
                 await Settle(6);
-                await CaptureMotionFrames(screen.GetViewport(), output, clipFrameCount);
+                if (study is null) await CaptureMotionFrames(screen.GetViewport(), output, clipFrameCount);
+                else await CaptureStudyMotion(screen.GetViewport(), output, clipFrameCount);
             }
             GD.Print($"[RideJitterReview] PASS: captured live variable-frame RideScreen data at {csvPath}");
+            if (study == "prototype" && args.Contains("--explore-visual-study"))
+            {
+                hud.SetDebugDisplayEnabled(false);
+                GD.Print("[VisualStudy] Live ride ready. Close the review window to finish.");
+                return;
+            }
             await ShutdownAndQuit(0);
         }
         catch (Exception error)
@@ -190,7 +219,10 @@ public partial class RideJitterRealtimeReviewTest : Node
         var bounds = rider.GetWorldVisualBounds();
         var stableBounds = rider.GetStableLocalVisualBounds();
         var safe = _hud?.GetCameraSafeViewportRect() ?? new Rect2(0, 0, 1, 1);
-        var now = (Time.GetTicksUsec() - _startedAt) / 1_000_000d;
+        var tick = Time.GetTicksUsec();
+        var wallMs = (tick - _lastFrameAt) / 1000d;
+        _lastFrameAt = tick;
+        var now = (tick - _startedAt) / 1_000_000d;
         var processMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000d;
         var physicsMs = Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000d;
         _csv.Append(_phase).Append(',').Append(F(now)).Append(',').Append(F(delta * 1000d)).Append(',')
@@ -211,13 +243,15 @@ public partial class RideJitterRealtimeReviewTest : Node
             .Append(Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame)).Append(',')
             .Append(Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)).Append(',')
             .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()))).Append(',')
-            .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()))).AppendLine();
+            .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()))).Append(',')
+            .Append(Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)).Append(',')
+            .Append(F(wallMs)).AppendLine();
     }
 
     private async Task CapturePhase(string phase, int seconds, string output, bool motion = false)
     {
         _phase = phase;
-        _startedAt = Time.GetTicksUsec();
+        _lastFrameAt = _startedAt = Time.GetTicksUsec();
         _recording = true;
         var began = Time.GetTicksMsec();
         var steeringDown = false;
@@ -354,12 +388,88 @@ public partial class RideJitterRealtimeReviewTest : Node
             throw new InvalidOperationException($"Graphics profile {profile} requires renderer {expected}, but Godot activated {actual}.");
     }
 
+    private async Task CaptureStudyViews(string output, string label)
+    {
+        var world = _world!;
+        var camera = world.InspectionCamera;
+        await Settle(3);
+        CaptureViewport(camera.GetViewport(), Path.Combine(output, label + "-chase.png"));
+        var pose = world.RouteGeometry!.GetPoseAtDistance(_session!.CurrentRideState.DistanceMeters + 6);
+        var ahead = ProceduralRoad.ToGodot(pose.Forward).Normalized();
+        var right = ahead.Cross(Vector3.Up).Normalized();
+        var center = ProceduralRoad.ToGodot(pose.Position);
+        var detail = new Camera3D { Fov = 55, PhysicsInterpolationMode = PhysicsInterpolationModeEnum.Off };
+        world.AddChild(detail);
+        detail.GlobalPosition = center + Vector3.Up * 1.6f;
+        detail.LookAt(center + ahead*5 + right*3.5f, Vector3.Up);
+        detail.MakeCurrent();
+        _hud!.Hide();
+        detail.ForceUpdateTransform();
+        await Settle(3);
+        CaptureViewport(detail.GetViewport(), Path.Combine(output, label + "-detail.png"));
+        if (_routeId == "pine-hill-test")
+        {
+            var windows = world.GetNode<Node3D>("RouteGeometry/RouteBuildings").GetChildren().OfType<MeshInstance3D>();
+            Vector3? nearest = null;
+            float best = float.PositiveInfinity;
+            foreach (var building in windows)
+            for (int surface=0;surface<building.Mesh.GetSurfaceCount();surface++)
+            {
+                if (building.Mesh.SurfaceGetMaterial(surface).ResourceName != "Window") continue;
+                var verts = building.Mesh.SurfaceGetArrays(surface)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                for (int i=0;i<verts.Length;i+=6)
+                {
+                    var pt=building.ToGlobal(verts[i]);
+                    float distance = pt.DistanceSquaredTo(center);
+                    if (distance < best) { best=distance; nearest=pt; }
+                }
+            }
+            if (nearest is { } facade)
+            {
+                var towardRoad = center-facade;
+                towardRoad.Y=0;
+                detail.GlobalPosition=facade+towardRoad.Normalized()*9+Vector3.Up*1.4f;
+                detail.LookAt(facade+Vector3.Up*.7f,Vector3.Up);
+            }
+        }
+        else
+        {
+            detail.GlobalPosition = center+Vector3.Up*1.05f;
+            detail.LookAt(center+ahead*3+right*5+Vector3.Up*1.35f,Vector3.Up);
+        }
+        detail.ForceUpdateTransform();
+        await Settle(3);
+        CaptureViewport(detail.GetViewport(),Path.Combine(output,label+"-assets.png"));
+        camera.MakeCurrent();
+        _hud.Show();
+        detail.Free();
+    }
+
     private static void CaptureViewport(Viewport viewport, string path)
     {
         RenderingServer.ForceDraw(false);
-        var image = viewport.GetTexture().GetImage();
+        using var image = viewport.GetTexture().GetImage();
         if (image.IsEmpty() || image.SavePng(path) != Error.Ok)
             throw new IOException($"Could not save review screenshot: {path}");
+    }
+
+    private async Task CaptureStudyMotion(Viewport viewport, string output, int count)
+    {
+        var dir = Path.Combine(output,"motion-frames");
+        Directory.CreateDirectory(dir);
+        var timing = new StringBuilder("frame,elapsed_seconds\n");
+        var started = Time.GetTicksUsec();
+        for (int i=0; i<count; i++)
+        {
+            // Sample rendered gameplay at up to 15 Hz. Keep actual capture times for encoding.
+            do { await ToSignal(GetTree(),SceneTree.SignalName.ProcessFrame); }
+            while (Time.GetTicksUsec()-started < i*1_000_000d/15);
+            timing.Append(i).Append(',').Append(F((Time.GetTicksUsec()-started)/1_000_000d)).AppendLine();
+            using var frame = viewport.GetTexture().GetImage();
+            if (frame.SaveJpg(Path.Combine(dir,$"frame_{i:D5}.jpg"), .90f) != Error.Ok)
+                throw new IOException("Could not write a gameplay frame");
+        }
+        File.WriteAllText(Path.Combine(dir,"timing.csv"),timing.ToString());
     }
 
     private async Task CaptureMotionFrames(Viewport viewport, string output, int frameCount)
