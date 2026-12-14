@@ -35,6 +35,8 @@ public sealed class AppSettings
 	public OptionalDeviceProtocolPreferences OptionalDeviceProtocols { get; set; } = new();
 	public ControllerDeviceTypePreference ControllerDeviceType { get; set; } = ControllerDeviceTypePreference.AutoDetect;
 	public RideDisplayPreferences Display { get; set; } = new();
+	/// <summary>Persisted scenery profile, independent of the selected rendering method.</summary>
+	public string GraphicsQuality { get; set; } = "medium";
 	public SteeringControlSettings Steering { get; set; } = new();
 	/// <summary>Per-profile opt-in. Missing profiles default to OFF.</summary>
 	public System.Collections.Generic.Dictionary<string, bool> GameFeaturesByProfile { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -128,6 +130,7 @@ public sealed class AppSettings
 				}
 			}
 			settings.Display ??= new RideDisplayPreferences();
+			settings.GraphicsQuality = RouteSceneryLayer.NormalizeQuality(settings.GraphicsQuality);
 			settings.UpdateChannel = UpdateChannelPolicy.ResolvePersistedValue(settings.UpdateChannel,
 				hasExistingSettings: true, installerChannel: BuildIdentity.InstalledChannel,
 				hasExplicitSetting: hasUpdateChannelSetting);

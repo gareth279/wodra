@@ -14,6 +14,7 @@ using IndoorCycling.Trainer.Models;
 public partial class StartPanelController : Control
 {
 	private RideSessionNode? _rideSessionNode;
+	private RideWorldView? _rideWorldView;
 	private FileDialog? _fileDialog;
 	private Label? _statusLabel;
 
@@ -91,6 +92,7 @@ public partial class StartPanelController : Control
 	{
 		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
 		_rideSessionNode = GetNodeOrNull<RideSessionNode>("../RideSessionNode");
+		_rideWorldView = GetNodeOrNull<RideWorldView>("../RideWorldView");
 		_companionClient = new CompanionRelayClient { Name = "CompanionRelayClient" };
 		AddChild(_companionClient);
 		_companionClient.Configure(_rideSessionNode, GameBootstrap.Settings.CompanionEnabled, GameBootstrap.Settings.CompanionRelayBaseUrl);
@@ -181,6 +183,19 @@ public partial class StartPanelController : Control
 			var content = new VBoxContainer { Name = "OptionsContent", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
 			content.AddThemeConstantOverride("separation", 6);
 			optionsScroll.AddChild(content);
+			var graphicsHeading = new Label { Text = "Graphics quality" };
+			graphicsHeading.AddThemeFontSizeOverride("font_size", 16);
+			content.AddChild(graphicsHeading);
+			var graphicsQuality = new OptionButton { Name = "GraphicsQuality", CustomMinimumSize = new Vector2(0, 40), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+			graphicsQuality.AddItem("Low"); graphicsQuality.AddItem("Medium"); graphicsQuality.AddItem("High");
+			graphicsQuality.ItemSelected += index =>
+			{
+				var quality = index switch { 0 => "low", 2 => "high", _ => "medium" };
+				if (_rideWorldView is not null) _rideWorldView.SetGraphicsQuality(quality);
+				else { GameBootstrap.Settings.GraphicsQuality = quality; GameBootstrap.Settings.Save(); }
+			};
+			content.AddChild(graphicsQuality);
+			content.AddChild(new Label { Text = "Low reduces foliage density, viewing distance and shadows. Changes apply immediately and are saved on this PC.", AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
 			_optionsGameFeaturesToggle = AddOptionsSetting(content, "GameFeaturesToggle", "Game features", "Enabled", GameFeaturesPreference.Enabled);
 			_optionsGameFeaturesToggle.Toggled += enabled => GameFeaturesPreference.Set(enabled);
 			content.AddChild(new Label { Text = CollectibleUiText.HelperText, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
@@ -294,6 +309,11 @@ public partial class StartPanelController : Control
 			GetParent().AddChild(_optionsWindow);
 		}
 		ResizeOptionsWindow();
+		var graphicsSelector = _optionsWindow!.GetNodeOrNull<OptionButton>("OptionsMargin/OptionsLayout/OptionsScroll/OptionsContent/GraphicsQuality");
+		if (graphicsSelector is not null)
+		{
+			graphicsSelector.Select(GameBootstrap.Settings.GraphicsQuality switch { "low" => 0, "high" => 2, _ => 1 });
+		}
 		_optionsGameFeaturesToggle!.SetPressedNoSignal(GameFeaturesPreference.Enabled);
 		_optionsOnlineToggle!.SetPressedNoSignal(GameBootstrap.Settings.OnlineRidingEnabled);
 		_optionsMediaControlsToggle!.SetPressedNoSignal(GameBootstrap.Settings.InRideMediaControlsEnabled);

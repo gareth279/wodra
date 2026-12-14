@@ -111,6 +111,8 @@ public partial class RideWorldView : Node3D
     private TerrainLayer? _terrainLayer;
     private CollectibleCatLayer? _collectibleLayer;
     private TrailCourseLayer? _trailCourseLayer;
+    private RouteSceneryLayer? _productionSceneryLayer;
+    private Godot.Environment? _baseEnvironment;
     private bool _gameFeatureToggledDuringAttempt;
     private bool _automaticTrailCompletionRequested;
     private double _lastChallengeDistance;
@@ -204,7 +206,7 @@ public partial class RideWorldView : Node3D
                 SunCurve = 0.12f
             }
         };
-        AddChild(new WorldEnvironment
+        var worldEnvironment = new WorldEnvironment
         {
             Environment = new Godot.Environment
             {
@@ -224,7 +226,9 @@ public partial class RideWorldView : Node3D
                 TonemapMode = Godot.Environment.ToneMapper.Filmic,
                 TonemapExposure = 0.92f
             }
-        });
+        };
+        AddChild(worldEnvironment);
+        _baseEnvironment = worldEnvironment.Environment.Duplicate(true) as Godot.Environment;
         Hide();
 #if DEBUG
         var assembly = typeof(RideWorldView).Assembly;
@@ -747,6 +751,22 @@ public partial class RideWorldView : Node3D
         }
     }
 
+    public void SetGraphicsQuality(string quality)
+    {
+        GameBootstrap.Settings.GraphicsQuality = RouteSceneryLayer.NormalizeQuality(quality);
+        GameBootstrap.Settings.Save();
+        _productionSceneryLayer?.SetQuality(GameBootstrap.Settings.GraphicsQuality);
+        if (_routeRoot is not null)
+            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+        _vegetationLayer?.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
+            _session?.CurrentRideState.DistanceMeters ?? 0);
+        if (GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
+            sun.DirectionalShadowMaxDistance = GameBootstrap.Settings.GraphicsQuality switch
+            {
+                "low" => 42, "high" => 96, _ => 68
+            };
+    }
+
     public void MarkChallengePractice(bool debugJump = false, bool catchUp = false)
     {
         _collectibleLayer?.Attempt.MarkPractice(debugJump: debugJump, catchUp: catchUp);
@@ -1251,10 +1271,12 @@ public partial class RideWorldView : Node3D
 
     private void LoadRoute(RouteDefinition route)
     {
+        ResetWorldPresentation();
         _automaticTrailCompletionRequested = false;
         _steering.Reset(route.Capabilities.DefaultLateralOffsetMeters ??
             (route.Capabilities.MaximumLateralOffsetMeters is null ? SteeringLateralController.NormalLineMeters : 0));
         _trailCourseLayer = null;
+        _productionSceneryLayer = null;
         if (_collectibleLayer is not null)
         {
             _routeRoot?.RemoveChild(_collectibleLayer);
@@ -1501,6 +1523,8 @@ public partial class RideWorldView : Node3D
                 var authoredSceneDistances = authoredSceneAssets.Select(feature => feature.RouteChainageMeters).ToArray();
                 _vegetationLayer.Configure(_geometry, route, vegetationData, terrainRoads,
                     authoredSceneCenters, authoredSceneDistances, roadCorridor);
+                _vegetationLayer.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
+                    _session.CurrentRideState.DistanceMeters);
                 _vegetationLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
             }
             var furnitureResource = resourcePrefix + "street-furniture.json";
@@ -1570,6 +1594,13 @@ public partial class RideWorldView : Node3D
                 Mesh = new PlaneMesh { Size = new Vector2(maxX - minX + 400, maxZ - minZ + 400) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.22f, 0.36f, 0.18f), Roughness = 1 }
             });
+        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+        if (route.Id is "pine-hill-test" or "signal-hill-big-easy-mtb")
+        {
+            _productionSceneryLayer = new RouteSceneryLayer(this, route.Id,
+                GameBootstrap.Settings.GraphicsQuality, fullRoute: true);
+            _productionSceneryLayer.Apply();
+        }
         GameLogger.Log("visual_route_loaded", new
         {
             route.Id, route.DistanceMeters, samples = _geometry.Samples.Count,
@@ -1668,6 +1699,25 @@ public partial class RideWorldView : Node3D
         _ambientActorManager = null;
         _terrainLayer = null;
         _routeSceneLayer = null;
+    }
+
+    private void ResetWorldPresentation()
+    {
+        if (_baseEnvironment is not null && GetChildren().OfType<WorldEnvironment>().FirstOrDefault() is { } environment)
+            environment.Environment = _baseEnvironment.Duplicate(true) as Godot.Environment;
+        if (GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
+        {
+            sun.RotationDegrees = new Vector3(-24, -34, 0);
+            sun.LightColor = WodraWorldStyle.Sunlight;
+            sun.LightEnergy = WodraWorldStyle.SunEnergy;
+            sun.ShadowEnabled = true;
+            sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal;
+            sun.DirectionalShadowMaxDistance = GameBootstrap.Settings.GraphicsQuality switch
+            {
+                "low" => 42, "high" => 96, _ => 68
+            };
+            sun.ShadowOpacity = 0.42f;
+        }
     }
 
     private void ClearPacer()
