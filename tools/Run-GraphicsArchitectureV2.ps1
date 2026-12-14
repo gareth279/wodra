@@ -12,6 +12,7 @@ param(
     [string] $Camera = 'RearThreeQuarter',
     [double] $StartDistance = 280,
     [double] $PowerWkg = 1.3,
+    [double] $RideMeters = 0,
     [string] $Window = '1152x648',
     [int] $ClipFrames = 45,
     [int] $VisibleRiders = 12,
@@ -55,6 +56,7 @@ for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
         $args = @('--path', $project, '--scene', 'res://Tests/RideJitterRealtimeReviewTest.tscn', '--rendering-method', $Method, '--rendering-driver', $Driver)
         if ($GpuIndex -ge 0) { $args += @('--gpu-index', "$GpuIndex") }
         $args += @('--', '--require-userdata-under', $sandbox, "--graphics-v2-profile=$Profile", "--graphics-v2-quality=$Quality", "--graphics-v2-route=$Route", "--graphics-v2-camera=$Camera", "--graphics-v2-start-distance=$($StartDistance.ToString([Globalization.CultureInfo]::InvariantCulture))", "--graphics-v2-power-wkg=$($PowerWkg.ToString([Globalization.CultureInfo]::InvariantCulture))", "--graphics-v2-window=$Window", "--graphics-v2-clip-frames=$ClipFrames", "--bike-bench-visible-riders=$VisibleRiders", "--review-output-dir=$out")
+        if ($RideMeters -gt 0) { $args += "--graphics-v2-validation-meters=$($RideMeters.ToString([Globalization.CultureInfo]::InvariantCulture))" }
         if ($VisualStudy) { $args += "--visual-study=$VisualStudy" }
         if ($Explore) { $args += "--explore-visual-study" }
         Write-Host "[$Method/$Driver/$Profile] repeat $repeat/$Repeats -> $out"
@@ -69,7 +71,11 @@ for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
         $expected = switch ($Method) { 'gl_compatibility' {'gl_compatibility'} 'mobile' {'mobile'} 'forward_plus' {'forward_plus'} }
         if ($metadata -notmatch "(?m)^renderer=$([regex]::Escape($expected))\r?$") { throw "Renderer fallback/mismatch. Expected $expected; metadata: $metadataPath" }
         if ($metadata -notmatch "(?m)^driver=$([regex]::Escape($Driver))\r?$") { throw "Backend mismatch. Expected $Driver; metadata: $metadataPath" }
-        if (!(Select-String -Path (Join-Path $out 'launcher.log') -SimpleMatch '[RideJitterReview] PASS')) { throw "RideScreen did not report PASS; see $(Join-Path $out 'launcher.log')." }
+        $launcherLog = Join-Path $out 'launcher.log'
+        if (!(Select-String -Path $launcherLog -SimpleMatch '[RideJitterReview] PASS') -and
+            !(Select-String -Path $launcherLog -SimpleMatch '[ProductionSceneryRide] PASS')) {
+            throw "RideScreen did not report PASS; see $launcherLog."
+        }
         "benchmark_process_seconds=$($processTimer.Elapsed.TotalSeconds.ToString('F2',[Globalization.CultureInfo]::InvariantCulture))" | Set-Content -Encoding utf8 (Join-Path $out 'launcher-timing.txt')
         Write-Host "PASS $Method/$Driver/$Profile $($metadata -split "`r?`n" | Where-Object { $_ -match '^(gpu|actual_window|actual_viewport)=' } | Join-String -Separator '; ')"
     }

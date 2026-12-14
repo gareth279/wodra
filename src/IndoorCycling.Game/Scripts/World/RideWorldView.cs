@@ -756,7 +756,7 @@ public partial class RideWorldView : Node3D
         GameBootstrap.Settings.GraphicsQuality = RouteSceneryLayer.NormalizeQuality(quality);
         GameBootstrap.Settings.Save();
         _productionSceneryLayer?.SetQuality(GameBootstrap.Settings.GraphicsQuality);
-        if (_routeRoot is not null)
+        if (_routeRoot is not null && _loadedRoute?.Id != "signal-hill-big-easy-mtb")
             RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
         _vegetationLayer?.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
             _session?.CurrentRideState.DistanceMeters ?? 0);
@@ -1594,8 +1594,9 @@ public partial class RideWorldView : Node3D
                 Mesh = new PlaneMesh { Size = new Vector2(maxX - minX + 400, maxZ - minZ + 400) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.22f, 0.36f, 0.18f), Roughness = 1 }
             });
-        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
-        if (route.Id is "pine-hill-test" or "signal-hill-big-easy-mtb")
+        if (route.Id != "signal-hill-big-easy-mtb")
+            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+        if (route.Id == "pine-hill-test")
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route.Id,
                 GameBootstrap.Settings.GraphicsQuality, fullRoute: true);

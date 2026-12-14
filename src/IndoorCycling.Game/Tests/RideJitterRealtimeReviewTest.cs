@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -187,6 +188,10 @@ public partial class RideJitterRealtimeReviewTest : Node
                     throw new ArgumentOutOfRangeException(nameof(validationRideMeters), "A production scenery validation ride is capped at 50 km.");
                 var validationStart = _session.CurrentRideState.DistanceMeters;
                 var validationEnd = validationStart + validationRideMeters;
+                var sceneryCheckpoints = _routeId == "signal-hill-big-easy-mtb"
+                    ? new[] { 350d, 430d, 455d, 520d }
+                    : Array.Empty<double>();
+                var savedCheckpoints = new HashSet<int>();
                 _phase = "continuous-production-ride";
                 _startedAt = Time.GetTicksUsec();
                 _lastFrameAt = _startedAt;
@@ -197,6 +202,13 @@ public partial class RideJitterRealtimeReviewTest : Node
                 {
                     if (!_session.IsRideActive) throw new InvalidOperationException("Ride ended before the scenery validation distance was completed.");
                     if (Time.GetTicksMsec() >= deadline) throw new TimeoutException("Production scenery validation ride exceeded one hour.");
+                    var rideDistance = _session.CurrentRideState.DistanceMeters;
+                    for (var i = 0; i < sceneryCheckpoints.Length; i++)
+                    {
+                        if (rideDistance >= sceneryCheckpoints[i] && savedCheckpoints.Add(i))
+                            CaptureViewport(screen.GetViewport(), Path.Combine(output,
+                                $"production-route-{sceneryCheckpoints[i]:000}m.png"));
+                    }
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
                 _recording = false;

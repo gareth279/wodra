@@ -4,7 +4,7 @@ using System.Linq;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
-/// <summary>Opt-in RideScreen art study. All instances are decorative children of the loaded route.</summary>
+/// <summary>Production RideScreen scenery for validated route integrations. All instances are decorative children of the loaded route.</summary>
 public sealed class RouteSceneryLayer
 {
     private const string Assets = "res://Assets/World/VisualStudy/";
@@ -152,7 +152,6 @@ public sealed class RouteSceneryLayer
             else if (item.Name == "TrailShoulderBed" || item.Name == "MountainBikeSingletrackSurface")
             {
                 item.MaterialOverride = item.Name == "TrailShoulderBed" ? Ground("forest_ground_04", 3.2f, "d9c9b0", .90f) : soil;
-                if (_forest && item.Name == "TrailShoulderBed") item.Mesh = BuildTerrainFittedShoulder();
             }
             else if (parent is BuildingLayer)
                 DressBuilding(item, joinery);
