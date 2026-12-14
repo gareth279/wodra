@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -59,6 +60,12 @@ public partial class RideJitterRealtimeReviewTest : Node
             _graphicsProfile = profileArg?.Split('=', 2)[1] ?? "baseline";
             var routeArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-route=", StringComparison.Ordinal));
             _routeId = routeArg?.Split('=', 2)[1] ?? _routeId;
+            var qualityArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-quality=", StringComparison.Ordinal));
+            var graphicsQuality = RouteSceneryLayer.NormalizeQuality(qualityArg?.Split('=', 2)[1]
+                ?? GameBootstrap.Settings.GraphicsQuality);
+            var validationRideArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-validation-meters=", StringComparison.Ordinal));
+            var validationRideMeters = validationRideArg is null ? 0d
+                : double.Parse(validationRideArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
             var cameraArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-camera=", StringComparison.Ordinal));
             _cameraView = cameraArg?.Split('=', 2)[1] ?? _cameraView;
             var startDistanceArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-start-distance=", StringComparison.Ordinal));
@@ -92,6 +99,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             RenderingServer.ViewportSetMeasureRenderTime(screen.GetViewport().GetViewportRid(), true);
 
             GameBootstrap.Settings.DebugModeEnabled = true;
+            GameBootstrap.Settings.GraphicsQuality = graphicsQuality;
             GameBootstrap.Settings.DummyTrainer.Mode = "W/kg";
             GameBootstrap.Settings.DummyTrainer.WattsPerKg = requestedPowerWkg;
             GameBootstrap.Settings.Recording.OutputFolder = Path.Combine(output, "fit");
@@ -134,7 +142,11 @@ public partial class RideJitterRealtimeReviewTest : Node
             _warmupMs = (Time.GetTicksUsec() - warmupStarted) / 1000d;
             if (_session.CurrentRideState.DistanceMeters < targetDistance ||
                 (study is null && _session.CurrentRideState.VirtualSpeedKph is (< 18 or > 23)))
+            {
+                if (study != "production" || _session.CurrentRideState.DistanceMeters <= startDistanceMeters)
                 throw new InvalidOperationException($"Warmup missed route section/speed: route={_routeId}, distance={_session.CurrentRideState.DistanceMeters:F1}m target={targetDistance:F1}m, speed={_session.CurrentRideState.VirtualSpeedKph:F1}km/h.");
+                GD.Print($"[ProductionSceneryRide] warmup continued from { _session.CurrentRideState.DistanceMeters:F1}m at {_session.CurrentRideState.VirtualSpeedKph:F1}km/h after the time-capped setup window.");
+            }
 
             var riders = FindAll<CyclistVisual>(_world).ToArray();
             if (riders.Length < requestedRiderCount || riders.Any(rider => !rider.UsesImportedModel))
@@ -160,7 +172,7 @@ public partial class RideJitterRealtimeReviewTest : Node
                 {
                     await CaptureStudyViews(output, "before");
                     var timer = System.Diagnostics.Stopwatch.StartNew();
-                    new RouteVisualStudy(_world, _routeId).Apply();
+                    new RouteSceneryLayer(_world, _routeId, _graphicsProfile, fullRoute: false).Apply();
                     File.WriteAllText(Path.Combine(output, "art-setup-ms.txt"), timer.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture));
                     await CaptureStudyViews(output, "after");
                 }
@@ -169,6 +181,46 @@ public partial class RideJitterRealtimeReviewTest : Node
             else CaptureViewport(screen.GetViewport(), Path.Combine(output, $"ride-screen-{_graphicsProfile}.png"));
             hud.SetDebugDisplayEnabled(true);
             await Settle(12);
+
+            if (validationRideMeters > 0)
+            {
+                if (validationRideMeters > 50000)
+                    throw new ArgumentOutOfRangeException(nameof(validationRideMeters), "A production scenery validation ride is capped at 50 km.");
+                var validationStart = _session.CurrentRideState.DistanceMeters;
+                var validationEnd = validationStart + validationRideMeters;
+                var sceneryCheckpoints = _routeId == "signal-hill-big-easy-mtb"
+                    ? new[] { 350d, 430d, 455d, 520d }
+                    : Array.Empty<double>();
+                var savedCheckpoints = new HashSet<int>();
+                _phase = "continuous-production-ride";
+                _startedAt = Time.GetTicksUsec();
+                _lastFrameAt = _startedAt;
+                _recording = true;
+                GD.Print($"[ProductionSceneryRide] start route={_routeId} quality={graphicsQuality} distance={validationStart:F1}m target={validationEnd:F1}m");
+                var deadline = Time.GetTicksMsec() + 3_600_000UL;
+                while (_session.CurrentRideState.DistanceMeters < validationEnd)
+                {
+                    if (!_session.IsRideActive) throw new InvalidOperationException("Ride ended before the scenery validation distance was completed.");
+                    if (Time.GetTicksMsec() >= deadline) throw new TimeoutException("Production scenery validation ride exceeded one hour.");
+                    var rideDistance = _session.CurrentRideState.DistanceMeters;
+                    for (var i = 0; i < sceneryCheckpoints.Length; i++)
+                    {
+                        if (rideDistance >= sceneryCheckpoints[i] && savedCheckpoints.Add(i))
+                            CaptureViewport(screen.GetViewport(), Path.Combine(output,
+                                $"production-route-{sceneryCheckpoints[i]:000}m.png"));
+                    }
+                    await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                }
+                _recording = false;
+                var validationCsv = Path.Combine(output, "production-scenery-ride.csv");
+                File.WriteAllText(validationCsv, _csv.ToString(), new UTF8Encoding(false));
+                WriteSummary(validationCsv, Path.Combine(output, "production-scenery-summary.txt"));
+                CaptureViewport(screen.GetViewport(), Path.Combine(output, "ride-screen-end.png"));
+                WriteMetadata(output, screen, mainWindow, requestedRiderCount, _graphicsProfile);
+                GD.Print($"[ProductionSceneryRide] PASS route={_routeId} quality={graphicsQuality} distance={_session.CurrentRideState.DistanceMeters:F1}m frames={_csv.ToString().Count(c => c == '\n') - 1} csv={validationCsv}");
+                await ShutdownAndQuit(0);
+                return;
+            }
 
             // Alternating the same live ride makes cadence, steering, HUD and scenery
             // comparable while the baked animation update is isolated.

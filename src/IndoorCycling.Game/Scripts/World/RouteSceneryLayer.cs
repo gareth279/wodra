@@ -2,13 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using NVector3 = System.Numerics.Vector3;
 
-/// <summary>Opt-in RideScreen art study. All instances are decorative children of the loaded route.</summary>
-internal sealed class RouteVisualStudy
+/// <summary>Production RideScreen scenery for validated route integrations. All instances are decorative children of the loaded route.</summary>
+public sealed class RouteSceneryLayer
 {
     private const string Assets = "res://Assets/World/VisualStudy/";
-    private readonly Random _random = new(187);
-    private readonly Dictionary<string, List<Transform3D>> _instances = new();
+    private const double ChunkLengthMeters = 200;
+    private static readonly Dictionary<string, ShaderMaterial> GroundMaterials = new(StringComparer.Ordinal);
+    private readonly Random _random;
+    private readonly Dictionary<(string Kind, int Chunk), List<Transform3D>> _instances = new();
     private readonly RideWorldView _world;
     private readonly string _routeId;
     private readonly VisualRoute _route;
@@ -18,25 +21,107 @@ internal sealed class RouteVisualStudy
     private readonly bool _forest;
     private readonly double _start;
     private readonly double _end;
+    private string _quality = "medium";
+    private float _densityShare = .625f;
+    private float _nearDistance = 72f;
+    private float _farDistance = 176f;
+    private float _shadowDistance = 68f;
+    private readonly List<MultiMeshInstance3D> _nearBatches = [];
+    private readonly List<MultiMeshInstance3D> _distantBatches = [];
 
-    public RouteVisualStudy(RideWorldView world, string routeId)
+    public RouteSceneryLayer(RideWorldView world, string routeId, string quality, bool fullRoute = true)
     {
-        (_forest, _start, _end) = routeId switch
+        _forest = routeId switch
         {
-            "pine-hill-test" => (false, 85d, 535d),
-            "signal-hill-big-easy-mtb" => (true, 35d, 485d),
+            "pine-hill-test" => false,
+            "signal-hill-big-easy-mtb" => true,
             _ => throw new ArgumentException("No visual study for " + routeId)
         };
         _routeId = routeId;
         _world = world;
         _route = world.RouteGeometry!;
+        _random = new Random(unchecked(187 + StableHash(routeId)));
+        _start = fullRoute ? 0 : routeId == "pine-hill-test" ? 85 : 35;
+        _end = fullRoute ? _route.LengthMeters : routeId == "pine-hill-test" ? 535 : 485;
         _index = new(_route.Samples);
         _root = world.GetNode<Node3D>("RouteGeometry");
+        SetQuality(quality);
+    }
+
+    public static string NormalizeQuality(string? quality) => quality?.Trim().ToLowerInvariant() switch
+    {
+        "low" => "low", "high" => "high", _ => "medium"
+    };
+
+    public void SetQuality(string? quality)
+    {
+        _quality = NormalizeQuality(quality);
+        (_densityShare, _nearDistance, _farDistance, _shadowDistance) = _quality switch
+        {
+            "low" => (.35f, 52f, 112f, 42f),
+            "high" => (1f, 96f, 248f, 96f),
+            _ => (.625f, 72f, 176f, 68f)
+        };
+        foreach (var batch in _nearBatches)
+        {
+            batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _densityShare);
+            batch.VisibilityRangeEnd = _nearDistance;
+            var batchName = batch.Name.ToString();
+            batch.CastShadow = batchName.Contains("_pine_", StringComparison.Ordinal) ||
+                batchName.Contains("_cabbage_", StringComparison.Ordinal) ||
+                batchName.Contains("_canopy_", StringComparison.Ordinal) ||
+                batchName.Contains("_broadleaf_", StringComparison.Ordinal)
+                    ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        foreach (var batch in _distantBatches)
+        {
+            batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _densityShare);
+            batch.VisibilityRangeBegin = Math.Max(0, _nearDistance - 10);
+            batch.VisibilityRangeEnd = _farDistance;
+        }
+        if (_world.IsInsideTree() && _world.GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
+            sun.DirectionalShadowMaxDistance = _shadowDistance;
+        if (_root.IsInsideTree()) ApplySharedSurfaceMaterials(_root, _quality);
+    }
+
+    private static int StableHash(string value)
+    {
+        unchecked
+        {
+            int hash = 23;
+            foreach (var character in value) hash = hash * 31 + character;
+            return hash;
+        }
+    }
+
+    public static void ApplySharedSurfaceMaterials(Node3D root, string? quality)
+    {
+        var normalized = NormalizeQuality(quality);
+        float texelMetres = normalized == "high" ? 3f : normalized == "low" ? 5f : 4f;
+        foreach (var item in root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+        {
+            var name = item.Name.ToString();
+            if (name is "RoadRibbon" or "SharpJoinRoadFill" || item.GetParent() is BackgroundStreetLayer)
+                item.MaterialOverride = SharedGround("asphalt_04", texelMetres, "727982", .87f);
+            else if (name is "GravelTrailSurface" or "MountainBikeSingletrackSurface")
+                item.MaterialOverride = SharedGround("forest_ground_04", texelMetres, "e3d2b8", .80f);
+            else if (name == "TrailShoulderBed")
+                item.MaterialOverride = SharedGround("forest_ground_04", texelMetres, "d9c9b0", .78f);
+        }
+    }
+
+    private static ShaderMaterial SharedGround(string tile, float scale, string tint, float strength)
+    {
+        var key = $"{tile}:{scale:F1}:{tint}:{strength:F2}";
+        if (!GroundMaterials.TryGetValue(key, out var material))
+            GroundMaterials[key] = material = Ground(tile, scale, tint, strength);
+        return material;
     }
 
     public void Apply()
     {
         IndexTerrain();
+        ApplySharedSurfaceMaterials(_root, _quality);
         var asphalt = Ground("asphalt_04", 4f, "727982", .87f);
         var soil = Ground("forest_ground_04", 3.2f, "e3d2b8", .90f);
         var verge = Ground("aerial_grass_rock", 3.8f, _forest ? "b3b995" : "bfcc9a", .87f);
@@ -50,7 +135,11 @@ internal sealed class RouteVisualStudy
         foreach (var item in _root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
             var parent = item.GetParent();
-            if (parent is TerrainLayer || parent is VegetationLayer)
+            // Preserve the mapped, vertex-painted Signal Hill DEM palette. The
+            // alpine tile is for route verges and tread edges; applying it over
+            // terrain vertex colours flattens the mapped hillside into a grey
+            // photographic texture on Compatibility.
+            if ((!_forest && parent is TerrainLayer) || parent is VegetationLayer)
                 item.MaterialOverride = verge;
             else if (parent is BackgroundStreetLayer || item.Name == "RoadRibbon" || item.Name == "SharpJoinRoadFill")
                 item.MaterialOverride = asphalt;
@@ -61,7 +150,10 @@ internal sealed class RouteVisualStudy
                 else item.MaterialOverride = concrete;
             }
             else if (item.Name == "TrailShoulderBed" || item.Name == "MountainBikeSingletrackSurface")
+            {
                 item.MaterialOverride = item.Name == "TrailShoulderBed" ? Ground("forest_ground_04", 3.2f, "d9c9b0", .90f) : soil;
+                if (_forest && item.Name == "TrailShoulderBed") item.Mesh = BuildTerrainFittedShoulder();
+            }
             else if (parent is BuildingLayer)
                 DressBuilding(item, joinery);
         }
@@ -75,9 +167,19 @@ internal sealed class RouteVisualStudy
             DressGardenFeatures(verge, corridor);
             PlantStreetFrontages(corridor);
         }
-        if (_forest) BlendTrailEdges(soil);
-        foreach (var (kind, transforms) in _instances)
+        foreach (var ((kind, chunk), transforms) in _instances)
         {
+            // A chunk's visibility range is measured from its node origin. Keep
+            // the MultiMesh origin near its route section instead of leaving all
+            // batches at world zero, otherwise long routes disappear at distance.
+            var chunkDistance = Math.Min(_route.LengthMeters, chunk * ChunkLengthMeters + ChunkLengthMeters * .5);
+            var chunkPose = _route.GetPoseAtDistance(chunkDistance);
+            var chunkOrigin = ProceduralRoad.ToGodot(chunkPose.Position);
+            var localTransforms = transforms.Select(transform =>
+            {
+                transform.Origin -= chunkOrigin;
+                return transform;
+            }).ToArray();
             var mesh = kind switch
             {
                 "cabbage" => CabbageTree(),
@@ -91,28 +193,58 @@ internal sealed class RouteVisualStudy
                 "awning" => new BoxMesh { Material = new StandardMaterial3D { AlbedoColor = new Color("5e6b66") } },
                 _ => FoliageMesh(kind)
             };
-            var batch = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = transforms.Count };
-            for (int i = 0; i < transforms.Count; i++) batch.SetInstanceTransform(i, transforms[i]);
-            _root.AddChild(new MultiMeshInstance3D { Name = "Study_" + kind, Multimesh = batch });
-            GD.Print($"[VisualStudy] {kind} instances={transforms.Count} trianglesPerMesh={mesh.GetFaces().Length / 3}");
+            var batch = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = localTransforms.Length };
+            for (int i = 0; i < localTransforms.Length; i++) batch.SetInstanceTransform(i, localTransforms[i]);
+            var near = new MultiMeshInstance3D
+            {
+                Name = $"Scenery_{chunk:D3}_{kind}_Near", Position = chunkOrigin, Multimesh = batch,
+                VisibilityRangeEnd = _nearDistance, VisibilityRangeEndMargin = 10,
+                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                CastShadow = kind is "pine" or "canopy" or "broadleaf" or "cabbage"
+                    ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
+            };
+            _root.AddChild(near);
+            _nearBatches.Add(near);
+            if (IsFoliage(kind))
+            {
+                var distantMesh = FoliageMesh(FarFoliageKind(kind));
+                var distantBatch = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    Mesh = distantMesh, InstanceCount = localTransforms.Length };
+                for (int i = 0; i < localTransforms.Length; i++) distantBatch.SetInstanceTransform(i, localTransforms[i]);
+                var distant = new MultiMeshInstance3D
+                {
+                    Name = $"Scenery_{chunk:D3}_{kind}_Distant", Position = chunkOrigin, Multimesh = distantBatch,
+                    VisibilityRangeBegin = Math.Max(0, _nearDistance - 10), VisibilityRangeBeginMargin = 10,
+                    VisibilityRangeEnd = _farDistance, VisibilityRangeEndMargin = 24,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                _root.AddChild(distant);
+                _distantBatches.Add(distant);
+            }
+            GD.Print($"[RouteScenery] route={_routeId} chunk={chunk} kind={kind} instances={transforms.Count} trianglesPerMesh={mesh.GetFaces().Length / 3}");
         }
-        var sun = _world.GetNode<DirectionalLight3D>("Sun");
-        sun.RotationDegrees = new Vector3(-40, -55, 0);
-        sun.LightColor = new Color("fff1d6");
-        sun.ShadowOpacity = .68f;
-        sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
-        sun.DirectionalShadowMaxDistance = 100;
-        var env = _world.GetChildren().OfType<WorldEnvironment>().Single().Environment;
-        env.Sky = new Sky
+        if (!_forest)
         {
-            SkyMaterial = new PanoramaSkyMaterial
-            { Panorama = GD.Load<Texture2D>(Assets + "kloppenheim_06.hdr"), EnergyMultiplier = .72f }
-        };
-        env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
-        env.AmbientLightColor = new Color("d2e1ef");
-        env.AmbientLightEnergy = .65f;
-        env.FogLightColor = new Color("aabac0");
-        env.FogDensity = .0018f;
+            var sun = _world.GetNode<DirectionalLight3D>("Sun");
+            sun.RotationDegrees = new Vector3(-40, -55, 0);
+            sun.LightColor = new Color("fff1d6");
+            sun.ShadowOpacity = .68f;
+            sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+            sun.DirectionalShadowMaxDistance = _shadowDistance;
+            var env = _world.GetChildren().OfType<WorldEnvironment>().Single().Environment;
+            env.Sky = new Sky
+            {
+                SkyMaterial = new PanoramaSkyMaterial
+                { Panorama = GD.Load<Texture2D>(Assets + "kloppenheim_06.hdr"), EnergyMultiplier = .72f }
+            };
+            env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+            env.AmbientLightColor = new Color("d2e1ef");
+            env.AmbientLightEnergy = .65f;
+            env.FogLightColor = new Color("aabac0");
+            env.FogDensity = .0018f;
+        }
+        SetQuality(_quality);
     }
 
     private static ShaderMaterial Ground(string tile, float scale, string tint, float strength)
@@ -323,11 +455,12 @@ internal sealed class RouteVisualStudy
                 var pose = _route.GetPoseAtDistance(distance);
                 var center = ProceduralRoad.ToGodot(pose.Position);
                 var side = ProceduralRoad.ToGodot(pose.Forward).Cross(Vector3.Up).Normalized() * sign;
-                var inner = center + side * 1.18f - Vector3.Up * .025f;
-                var outer = GroundPoint(center + side * Range(1.53f, 2.4f));
+                var inner = center + side * (TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters * .5f)
+                    + Vector3.Up * .012f;
+                var outer = GroundPoint(center + side * Range(1.04f, 1.225f));
                 if (outer is { } edge)
                 {
-                    edge.Y += .02f;
+                    edge.Y += .004f;
                     if (lastInner is { } a && lastOuter is { } b)
                         foreach (var point in new[] { a, b, inner, inner, b, edge })
                         {
@@ -345,7 +478,8 @@ internal sealed class RouteVisualStudy
 
     private void PlantTrail()
     {
-        for (int i = 0; i < 3100; i++)
+        int placementCount = Math.Clamp((int)Math.Round(3100 * _route.LengthMeters / 450d), 3100, 26000);
+        for (int i = 0; i < placementCount; i++)
         {
             double chainage = Range((float)_start, (float)_end);
             var pose = _route.GetPoseAtDistance(chainage);
@@ -416,8 +550,57 @@ internal sealed class RouteVisualStudy
 
     private void Add(string kind, Vector3 origin, Vector3 scale, float yaw)
     {
-        if (!_instances.TryGetValue(kind, out var batch)) _instances[kind] = batch = [];
+        var nearest = _index.Nearest(new(origin.X, origin.Y, origin.Z));
+        int chunk = Math.Clamp((int)(nearest.DistanceMeters / ChunkLengthMeters), 0,
+            Math.Max(0, (int)(_route.LengthMeters / ChunkLengthMeters)));
+        if (!_instances.TryGetValue((kind, chunk), out var batch)) _instances[(kind, chunk)] = batch = [];
         batch.Add(new Transform3D(new Basis(Vector3.Up, yaw).ScaledLocal(scale), origin));
+    }
+
+    private static bool IsFoliage(string kind) => kind is "pine" or "canopy" or "broadleaf" or "cabbage" or "fern" or "tussock" or "hedge";
+    private static string FarFoliageKind(string kind) => kind switch
+    {
+        "pine" or "canopy" => "pine", "cabbage" => "broadleaf", _ => kind
+    };
+
+    private ArrayMesh BuildTerrainFittedShoulder()
+    {
+        const float treadWidth = TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters;
+        const float shoulderWidth = 2.45f;
+        var centers = _route.Samples.Select(sample => sample.Position).ToArray();
+        var tread = RoadRibbonMath.BuildQuads(centers, treadWidth);
+        var outer = RoadRibbonMath.BuildQuads(centers, shoulderWidth);
+        var tool = new SurfaceTool();
+        tool.Begin(Mesh.PrimitiveType.Triangles);
+        for (int i = 0; i < Math.Min(tread.Count, outer.Count); i++)
+        {
+            AddSide(tread[i].StartLeft, tread[i].EndLeft, outer[i].StartLeft, outer[i].EndLeft);
+            AddSide(tread[i].StartRight, tread[i].EndRight, outer[i].StartRight, outer[i].EndRight);
+        }
+        return tool.Commit();
+
+        void AddSide(NVector3 innerA, NVector3 innerB, NVector3 outerA, NVector3 outerB)
+        {
+            const float surfaceLift = .012f;
+            var a = ProceduralRoad.ToGodot(innerA) + Vector3.Up * surfaceLift;
+            var b = ProceduralRoad.ToGodot(innerB) + Vector3.Up * surfaceLift;
+            var c0 = ProceduralRoad.ToGodot(outerA);
+            var d0 = ProceduralRoad.ToGodot(outerB);
+            var c = GroundPoint(c0) ?? c0;
+            var d = GroundPoint(d0) ?? d0;
+            c.Y += .004f; d.Y += .004f;
+            AddTriangle(a, b, c);
+            AddTriangle(c, b, d);
+        }
+
+        void AddTriangle(Vector3 a, Vector3 b, Vector3 c)
+        {
+            var normal = (b - a).Cross(c - a).Normalized();
+            if (normal.Y < 0) normal = -normal;
+            tool.SetNormal(normal); tool.AddVertex(a);
+            tool.SetNormal(normal); tool.AddVertex(b);
+            tool.SetNormal(normal); tool.AddVertex(c);
+        }
     }
 
     private static Mesh CabbageTree()
@@ -486,9 +669,10 @@ internal sealed class RouteVisualStudy
 
     private static Mesh FoliageMesh(string kind)
     {
+        var textureName = kind == "fern" ? "frond" : kind;
         var material = new StandardMaterial3D
         {
-            AlbedoTexture = GD.Load<Texture2D>(Assets + kind + ".png"),
+            AlbedoTexture = GD.Load<Texture2D>(Assets + textureName + ".png"),
             Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
             AlphaScissorThreshold = .43f,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,

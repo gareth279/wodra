@@ -12,7 +12,10 @@ public partial class VegetationLayer : Node3D
     private const double AuthoredSceneBackdropChainageRadiusMeters = 110;
     private sealed record VisibleChunk(int Index, double CenterDistanceMeters, List<Node3D> Nodes);
     private readonly List<VisibleChunk> _chunks = [];
+    private readonly List<MultiMeshInstance3D> _treeBatches = [];
     private double _routeLengthMeters;
+    private double _visibleDistanceMeters = VisibleDistanceMeters;
+    private float _treeDensityShare = 1;
     private bool _wrapsAtRouteEnd;
 
     public int VegetationAreaCount { get; private set; }
@@ -213,7 +216,11 @@ public partial class VegetationLayer : Node3D
                     new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 1 },
                     canopyTransforms, canopyColors));
             }
-            foreach (var node in nodes) AddChild(node);
+            foreach (var node in nodes)
+            {
+                AddChild(node);
+                if (node is MultiMeshInstance3D batch) _treeBatches.Add(batch);
+            }
             MultiMeshCount += nodes.Count;
             chunkNodes[group.Key] = chunkNodes.GetValueOrDefault(group.Key, []);
             chunkNodes[group.Key].AddRange(nodes);
@@ -235,11 +242,30 @@ public partial class VegetationLayer : Node3D
         {
             var difference = Math.Abs(chunk.CenterDistanceMeters - wrapped);
             var along = _wrapsAtRouteEnd ? Math.Min(difference, _routeLengthMeters - difference) : difference;
-            var show = along <= VisibleDistanceMeters;
+            var show = along <= _visibleDistanceMeters;
             foreach (var node in chunk.Nodes) node.Visible = show;
             if (show) visible++;
         }
         VisibleVegetationChunks = visible;
+    }
+
+    public void SetGraphicsQuality(string? quality, double rideDistanceMeters)
+    {
+        var profile = RouteSceneryLayer.NormalizeQuality(quality);
+        (_treeDensityShare, _visibleDistanceMeters) = profile switch
+        {
+            "low" => (.40f, 320d),
+            "high" => (1f, VisibleDistanceMeters),
+            _ => (.68f, 560d)
+        };
+        foreach (var batch in _treeBatches)
+        {
+            batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _treeDensityShare);
+            batch.CastShadow = profile == "high"
+                ? GeometryInstance3D.ShadowCastingSetting.On
+                : GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        UpdateForRideDistance(rideDistanceMeters);
     }
 
     private int Chunk(double routeDistance) => Math.Clamp((int)(routeDistance / ChunkLengthMeters), 0,
