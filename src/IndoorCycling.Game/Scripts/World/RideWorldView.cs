@@ -1596,7 +1596,7 @@ public partial class RideWorldView : Node3D
             });
         if (route.Id != "signal-hill-big-easy-mtb")
             RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
-        if (route.Id == "pine-hill-test")
+        if (route.Id is "pine-hill-test" or "signal-hill-big-easy-mtb")
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route.Id,
                 GameBootstrap.Settings.GraphicsQuality, fullRoute: true);

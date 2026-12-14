@@ -152,6 +152,7 @@ public sealed class RouteSceneryLayer
             else if (item.Name == "TrailShoulderBed" || item.Name == "MountainBikeSingletrackSurface")
             {
                 item.MaterialOverride = item.Name == "TrailShoulderBed" ? Ground("forest_ground_04", 3.2f, "d9c9b0", .90f) : soil;
+                if (_forest && item.Name == "TrailShoulderBed") item.Mesh = BuildTerrainFittedShoulder();
             }
             else if (parent is BuildingLayer)
                 DressBuilding(item, joinery);
@@ -223,23 +224,26 @@ public sealed class RouteSceneryLayer
             }
             GD.Print($"[RouteScenery] route={_routeId} chunk={chunk} kind={kind} instances={transforms.Count} trianglesPerMesh={mesh.GetFaces().Length / 3}");
         }
-        var sun = _world.GetNode<DirectionalLight3D>("Sun");
-        sun.RotationDegrees = new Vector3(-40, -55, 0);
-        sun.LightColor = new Color("fff1d6");
-        sun.ShadowOpacity = .68f;
-        sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
-        sun.DirectionalShadowMaxDistance = _shadowDistance;
-        var env = _world.GetChildren().OfType<WorldEnvironment>().Single().Environment;
-        env.Sky = new Sky
+        if (!_forest)
         {
-            SkyMaterial = new PanoramaSkyMaterial
-            { Panorama = GD.Load<Texture2D>(Assets + "kloppenheim_06.hdr"), EnergyMultiplier = .72f }
-        };
-        env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
-        env.AmbientLightColor = new Color("d2e1ef");
-        env.AmbientLightEnergy = .65f;
-        env.FogLightColor = new Color("aabac0");
-        env.FogDensity = .0018f;
+            var sun = _world.GetNode<DirectionalLight3D>("Sun");
+            sun.RotationDegrees = new Vector3(-40, -55, 0);
+            sun.LightColor = new Color("fff1d6");
+            sun.ShadowOpacity = .68f;
+            sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+            sun.DirectionalShadowMaxDistance = _shadowDistance;
+            var env = _world.GetChildren().OfType<WorldEnvironment>().Single().Environment;
+            env.Sky = new Sky
+            {
+                SkyMaterial = new PanoramaSkyMaterial
+                { Panorama = GD.Load<Texture2D>(Assets + "kloppenheim_06.hdr"), EnergyMultiplier = .72f }
+            };
+            env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+            env.AmbientLightColor = new Color("d2e1ef");
+            env.AmbientLightEnergy = .65f;
+            env.FogLightColor = new Color("aabac0");
+            env.FogDensity = .0018f;
+        }
         SetQuality(_quality);
     }
 
