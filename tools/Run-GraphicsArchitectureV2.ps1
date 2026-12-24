@@ -16,7 +16,8 @@ param(
     [string] $Window = '1152x648',
     [int] $ClipFrames = 45,
     [int] $VisibleRiders = 12,
-    [string] $OutputRoot = 'artifacts/graphics-architecture-v2'
+    [string] $OutputRoot = 'artifacts/graphics-architecture-v2',
+    [string] $PackagedRoutesDirectory = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,6 +30,9 @@ if ($PowerWkg -lt 0.5 -or $PowerWkg -gt 20) { throw 'PowerWkg must be between 0.
 $root = Join-Path (Resolve-Path -LiteralPath $OutputRoot).Path ("{0}-{1}-{2}-{3}-{4}-{5}-{6}-{7}-{8}" -f $Method, $Driver, $Profile, $Quality, $gpuLabel, $Route, $Camera, $Window, $powerLabel)
 if ($VisualStudy) { $root = Join-Path $root "$VisualStudy-$VisibleRiders-riders" }
 New-Item -ItemType Directory -Force -Path $root | Out-Null
+if (-not [string]::IsNullOrWhiteSpace($PackagedRoutesDirectory)) {
+    $PackagedRoutesDirectory = (Resolve-Path -LiteralPath $PackagedRoutesDirectory).Path
+}
 
 if ($Method -eq 'gl_compatibility' -and $Driver -ne 'opengl3') { throw 'Compatibility requires opengl3.' }
 if ($Method -ne 'gl_compatibility' -and $Driver -notin @('vulkan', 'd3d12')) { throw "$Method requires vulkan or d3d12." }
@@ -46,10 +50,11 @@ for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
     New-Item -ItemType Directory -Force -Path $appData,$localAppData,$tempRoot,$out | Out-Null
     $godotUserData = Join-Path $appData 'Godot\app_userdata\Wodra'
     New-Item -ItemType Directory -Force -Path $godotUserData,(Join-Path $godotUserData 'shader_cache'),(Join-Path $godotUserData 'data') | Out-Null
-    $old = @{ APPDATA=$env:APPDATA; LOCALAPPDATA=$env:LOCALAPPDATA; TEMP=$env:TEMP; TMP=$env:TMP; WODRA_REVIEW_ROOT=$env:WODRA_REVIEW_ROOT }
+    $old = @{ APPDATA=$env:APPDATA; LOCALAPPDATA=$env:LOCALAPPDATA; TEMP=$env:TEMP; TMP=$env:TMP; WODRA_REVIEW_ROOT=$env:WODRA_REVIEW_ROOT; WODRA_PACKAGED_ROUTES_DIR=$env:WODRA_PACKAGED_ROUTES_DIR }
     try {
         $env:APPDATA=$appData; $env:LOCALAPPDATA=$localAppData; $env:TEMP=$tempRoot; $env:TMP=$tempRoot
         $env:WODRA_REVIEW_ROOT=$sandbox
+        if (-not [string]::IsNullOrWhiteSpace($PackagedRoutesDirectory)) { $env:WODRA_PACKAGED_ROUTES_DIR=$PackagedRoutesDirectory }
         $preflightArgs = @('--headless', '--path', $project, '--script', 'res://Tests/VerifyReviewUserData.gd')
         & $godot @preflightArgs *> (Join-Path $out 'isolation-preflight.log')
         if ($LASTEXITCODE -ne 0) { throw "Isolated user-data preflight failed (exit $LASTEXITCODE); production scene was not started." }

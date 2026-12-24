@@ -1,8 +1,11 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Wodra.RouteBuilder;
 
 var tests = new (string Name, Action Run)[]
 {
+    ("generation manifest records selected DEM provenance and a local raster hash", TestGenerationManifestElevationProvenance),
     ("approved singletrack sources are included only by way ID and explicit access restrictions still apply", () =>
     {
         var path = Path.Combine(Path.GetTempPath(), "wodra-approved-trail-" + Guid.NewGuid().ToString("N") + ".osm");
@@ -945,6 +948,90 @@ static RoadGraph LineGraph()
     };
     graph.AddWay(1, [1, 2, 3], Tags("residential"), coordinates);
     return graph;
+}
+
+static void TestGenerationManifestElevationProvenance()
+{
+    var root = Path.Combine(Path.GetTempPath(), "wodra-manifest-dem-" + Guid.NewGuid().ToString("N"));
+    var output = Path.Combine(root, "output");
+    var rasters = Path.Combine(root, "cache", "rasters");
+    Directory.CreateDirectory(output);
+    Directory.CreateDirectory(rasters);
+    try
+    {
+        var rasterName = "test-dem.tiff";
+        var rasterBytes = System.Text.Encoding.UTF8.GetBytes("synthetic DEM fixture");
+        File.WriteAllBytes(Path.Combine(rasters, rasterName), rasterBytes);
+        var cache = Path.GetDirectoryName(rasters)!;
+        var configPath = Path.Combine(root, "fixture.json");
+        File.WriteAllText(configPath, JsonSerializer.Serialize(new
+        {
+            id = "manifest-dem-fixture",
+            name = "Manifest DEM fixture",
+            bbox = new { minLatitude = -1, minLongitude = -1, maxLatitude = 1, maxLongitude = 1 },
+            anchors = new[]
+            {
+                new { name = "Start", sourceDistanceMeters = 0d, latitude = 0d, longitude = 0d },
+                new { name = "Finish", sourceDistanceMeters = 100d, latitude = 0d, longitude = .001d }
+            },
+            buildings = new { enabled = true, elevationCacheDirectory = cache }
+        }));
+        File.WriteAllText(Path.Combine(output, "manifest-dem-fixture.route-points.json"), JsonSerializer.Serialize(new
+        {
+            id = "manifest-dem-fixture",
+            points = new[]
+            {
+                new { distanceMeters = 0d, latitude = 0d, longitude = 0d, elevationMeters = 2.0 },
+                new { distanceMeters = 100d, latitude = 0d, longitude = .001d, elevationMeters = 3.0 }
+            }
+        }));
+        File.WriteAllText(Path.Combine(output, "manifest-dem-fixture.report.json"), """
+            {"sourcePbfFilename":"new-zealand-261018.osm.pbf","elevation":{"selectedAssets":[{"itemId":"TEST_ITEM_01","url":"https://example.invalid/test-dem.tiff","resolution":"1m","cachedBytes":21,"checksum":"reported-linz-checksum","crs":"EPSG:2193"}]}}
+            """);
+        File.WriteAllText(Path.Combine(output, "manifest-dem-fixture.buildings.json"), "{\"buildings\":[]}\n");
+        File.WriteAllText(Path.Combine(output, "manifest-dem-fixture.landmarks.json"), "{\"landmarks\":[]}\n");
+
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        start.ArgumentList.Add(typeof(RouteAuthoringConfig).Assembly.Location);
+        start.ArgumentList.Add("refresh-package");
+        start.ArgumentList.Add("--config");
+        start.ArgumentList.Add(configPath);
+        start.ArgumentList.Add("--output");
+        start.ArgumentList.Add(output);
+        using var process = Process.Start(start) ?? throw new Exception("Could not start RouteBuilder fixture process.");
+        if (!process.WaitForExit(15_000))
+        {
+            process.Kill(true);
+            throw new Exception("RouteBuilder metadata fixture timed out.");
+        }
+        var stdout = process.StandardOutput.ReadToEnd();
+        var stderr = process.StandardError.ReadToEnd();
+        if (process.ExitCode != 0) throw new Exception($"RouteBuilder metadata fixture failed: {stdout} {stderr}");
+
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "manifest-dem-fixture.generation-manifest.json")));
+        Equal("partial-source-data", manifest.RootElement.GetProperty("provenanceStatus").GetString());
+        var sources = manifest.RootElement.GetProperty("sourceData").EnumerateArray().ToArray();
+        var osm = sources.Single(item => item.GetProperty("role").GetString() == "route-osm");
+        Equal("new-zealand-261018.osm.pbf", osm.GetProperty("fileName").GetString());
+        Equal("2026-10-18", osm.GetProperty("snapshotDate").GetString());
+        Equal(JsonValueKind.Null, osm.GetProperty("sha256").ValueKind);
+        var dem = sources.Single(item => item.GetProperty("role").GetString() == "elevation-dem");
+        Equal(rasterName, dem.GetProperty("fileName").GetString());
+        Equal("TEST_ITEM_01", dem.GetProperty("itemId").GetString());
+        Equal("reported-linz-checksum", dem.GetProperty("reportedChecksum").GetString());
+        Equal(true, dem.GetProperty("availableInLocalCache").GetBoolean());
+        Equal(Convert.ToHexString(SHA256.HashData(rasterBytes)).ToLowerInvariant(), dem.GetProperty("localSha256").GetString());
+    }
+    finally
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
 }
 
 static RoadGraph CurvedGraph()

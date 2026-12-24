@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -10,14 +11,21 @@ using Godot;
 /// <summary>Real-time RideScreen frame and camera sampler for issue #93.</summary>
 public partial class RideJitterRealtimeReviewTest : Node
 {
-    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms,render_primitives,wall_frame_ms\n");
+    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms,render_primitives,wall_frame_ms,system_working_set_bytes,private_commit_bytes\n");
+    private Process? _memoryProcess;
+    private ulong _lastMemorySampleUsec;
+    private long _systemWorkingSetBytes;
+    private long _privateCommitBytes;
     private RideSessionNode? _session;
     private RideWorldView? _world;
     private HudController? _hud;
     private Node? _rideScreen;
     private string _graphicsProfile = "baseline";
+    private string _graphicsQuality = "medium";
     private string _routeId = "dunedin-one-way-oval-gardens";
     private string _cameraView = nameof(RiderCameraView.RearThreeQuarter);
+    private double _requestedStartDistanceMeters;
+    private double _captureDistanceMeters;
     private string _phase = "setup";
     private bool _recording;
     private ulong _startedAt;
@@ -63,6 +71,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             var qualityArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-quality=", StringComparison.Ordinal));
             var graphicsQuality = RouteSceneryLayer.NormalizeQuality(qualityArg?.Split('=', 2)[1]
                 ?? GameBootstrap.Settings.GraphicsQuality);
+            _graphicsQuality = graphicsQuality;
             var validationRideArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-validation-meters=", StringComparison.Ordinal));
             var validationRideMeters = validationRideArg is null ? 0d
                 : double.Parse(validationRideArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
@@ -71,6 +80,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             var startDistanceArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-start-distance=", StringComparison.Ordinal));
             var startDistanceMeters = startDistanceArg is null ? 280d
                 : double.Parse(startDistanceArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
+            _requestedStartDistanceMeters = startDistanceMeters;
             var clipFramesArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-clip-frames=", StringComparison.Ordinal));
             var clipFrameCount = clipFramesArg is null ? 90
                 : int.Parse(clipFramesArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
@@ -156,12 +166,15 @@ public partial class RideJitterRealtimeReviewTest : Node
             foreach (var rider in riders.Skip(requestedRiderCount)) rider.Visible = false;
             var visibleRiders = riders.Where(rider => rider.Visible).ToArray();
             var screenIndex = DisplayServer.WindowGetCurrentScreen();
+            _memoryProcess = Process.GetCurrentProcess();
+            SampleProcessMemory(true);
             GD.Print($"[RideJitterReview] route={_session.CurrentRoute?.Id} profile={_graphicsProfile} camera={requestedCameraView} visibleRiderCount={visibleRiders.Length} totalRiderNodes={riders.Length} window={DisplayServer.WindowGetSize()} viewport={screen.GetViewport().GetVisibleRect().Size} contentScale={mainWindow.ContentScaleFactor} finalTransform={screen.GetViewport().GetFinalTransform()} windowMode={DisplayServer.WindowGetMode()} screen={screenIndex} refreshHz={DisplayServer.ScreenGetRefreshRate(screenIndex)} vsync={DisplayServer.WindowGetVsyncMode()} renderer={RenderingServer.GetCurrentRenderingMethod()} driver={RenderingServer.GetCurrentRenderingDriverName()} cpu={OS.GetName()} {OS.GetProcessorName()} gpu={RenderingServer.GetVideoAdapterName()} videoMemoryBytes={Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed)}");
 
             // Save matched in-game review media outside the measured intervals.
             hud.SetDebugDisplayEnabled(false);
             hud.SetStatus(string.Empty);
             await Settle(12);
+            _captureDistanceMeters = _session.CurrentRideState.DistanceMeters;
             if (study == "prototype")
             {
                 // Allow new camera transforms and vegetation instances to reach the render
@@ -172,7 +185,11 @@ public partial class RideJitterRealtimeReviewTest : Node
                 {
                     await CaptureStudyViews(output, "before");
                     var timer = System.Diagnostics.Stopwatch.StartNew();
-                    new RouteSceneryLayer(_world, _routeId, _graphicsProfile, fullRoute: false).Apply();
+                    var activeRoute = _session.CurrentRoute
+                        ?? throw new InvalidOperationException("The scenery study has no active route definition.");
+                    var sectionStart = Math.Max(0, _session.CurrentRideState.DistanceMeters - 235);
+                    var sectionEnd = Math.Min(_world.RouteGeometry!.LengthMeters, sectionStart + 450);
+                    new RouteSceneryLayer(_world, activeRoute, _graphicsProfile, sectionStart, sectionEnd).Apply();
                     File.WriteAllText(Path.Combine(output, "art-setup-ms.txt"), timer.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture));
                     await CaptureStudyViews(output, "after");
                 }
@@ -275,6 +292,7 @@ public partial class RideJitterRealtimeReviewTest : Node
         var wallMs = (tick - _lastFrameAt) / 1000d;
         _lastFrameAt = tick;
         var now = (tick - _startedAt) / 1_000_000d;
+        SampleProcessMemory();
         var processMs = Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000d;
         var physicsMs = Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000d;
         _csv.Append(_phase).Append(',').Append(F(now)).Append(',').Append(F(delta * 1000d)).Append(',')
@@ -297,7 +315,8 @@ public partial class RideJitterRealtimeReviewTest : Node
             .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeCpu(GetViewport().GetViewportRid()))).Append(',')
             .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()))).Append(',')
             .Append(Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)).Append(',')
-            .Append(F(wallMs)).AppendLine();
+            .Append(F(wallMs)).Append(',').Append(_systemWorkingSetBytes).Append(',')
+            .Append(_privateCommitBytes).AppendLine();
     }
 
     private async Task CapturePhase(string phase, int seconds, string output, bool motion = false)
@@ -345,6 +364,8 @@ public partial class RideJitterRealtimeReviewTest : Node
             var videoMemory = rows.Select(fields => N(fields, 40)).Order().ToArray();
             var renderCpu = rows.Select(fields => N(fields, 41)).Where(value => value > 0).Order().ToArray();
             var renderGpu = rows.Select(fields => N(fields, 42)).Where(value => value > 0).Order().ToArray();
+            var systemMemory = rows.Select(fields => N(fields, 45)).Order().ToArray();
+            var privateMemory = rows.Select(fields => N(fields, 46)).Order().ToArray();
             var boundsWidth = Range(rows, 24);
             var boundsHeight = Range(rows, 25);
             var boundsDepth = Range(rows, 26);
@@ -358,7 +379,8 @@ public partial class RideJitterRealtimeReviewTest : Node
             output.AppendLine($"{phase.Key}: frames={delta.Length}, dt p50/p95/p99/max={Pct(delta,.50):F2}/{Pct(delta,.95):F2}/{Pct(delta,.99):F2}/{delta[^1]:F2} ms, >17ms={slowFrames}, >=33.33ms={spikes}");
             output.AppendLine($"  median FPS={1000 / Pct(delta,.50):F2}; process p50/p95={Pct(process,.50):F2}/{Pct(process,.95):F2} ms; physics p50/p95={Pct(physics,.50):F2}/{Pct(physics,.95):F2} ms");
             output.AppendLine($"  draw calls p50/p95/max={Pct(drawCalls,.50):F0}/{Pct(drawCalls,.95):F0}/{drawCalls[^1]:F0}; render objects p50/p95={Pct(renderObjects,.50):F0}/{Pct(renderObjects,.95):F0}; renderer video memory p50/p95/max={Pct(videoMemory,.50) / 1048576:F1}/{Pct(videoMemory,.95) / 1048576:F1}/{videoMemory[^1] / 1048576:F1} MiB");
-            output.AppendLine($"  measured render CPU p50/p95={(renderCpu.Length == 0 ? "n/a" : $"{Pct(renderCpu,.50):F2}/{Pct(renderCpu,.95):F2} ms")}; measured render GPU p50/p95={(renderGpu.Length == 0 ? "n/a" : $"{Pct(renderGpu,.50):F2}/{Pct(renderGpu,.95):F2} ms")}");
+            output.AppendLine($"  measured render CPU p50/p95/p99={(renderCpu.Length == 0 ? "n/a" : $"{Pct(renderCpu,.50):F2}/{Pct(renderCpu,.95):F2}/{Pct(renderCpu,.99):F2} ms")}; measured render GPU p50/p95/p99={(renderGpu.Length == 0 ? "n/a" : $"{Pct(renderGpu,.50):F2}/{Pct(renderGpu,.95):F2}/{Pct(renderGpu,.99):F2} ms")}");
+            output.AppendLine($"  process working set p50/p95/p99/max={Pct(systemMemory,.50)/1048576:F1}/{Pct(systemMemory,.95)/1048576:F1}/{Pct(systemMemory,.99)/1048576:F1}/{systemMemory[^1]/1048576:F1} MiB; private commit p50/p95/p99/max={Pct(privateMemory,.50)/1048576:F1}/{Pct(privateMemory,.95)/1048576:F1}/{Pct(privateMemory,.99)/1048576:F1}/{privateMemory[^1]/1048576:F1} MiB");
             output.AppendLine($"  actual world-bounds range m: width={boundsWidth:F4}, height={boundsHeight:F4}, depth={boundsDepth:F4}; cached root-local bounds range={stableBoundsRange:F6}; safe-rect component range={safeRect:F5}");
             output.AppendLine($"  desired camera-rider world-offset ranges m={relativeDesired[0]:F4}/{relativeDesired[1]:F4}/{relativeDesired[2]:F4}; camera-rider world-offset ranges m={relativeCamera[0]:F4}/{relativeCamera[1]:F4}/{relativeCamera[2]:F4}; camera-distance range={cameraDistanceRange:F4}m");
         }
@@ -552,12 +574,16 @@ public partial class RideJitterRealtimeReviewTest : Node
         {
             "engine=" + Engine.GetVersionInfo()["string"].AsString(),
             "graphics_profile=" + profile,
+            "quality=" + _graphicsQuality,
             "renderer=" + RenderingServer.GetCurrentRenderingMethod(),
             "driver=" + RenderingServer.GetCurrentRenderingDriverName(),
             "gpu=" + RenderingServer.GetVideoAdapterName(),
             "cpu=" + OS.GetProcessorName(),
             "route_id=" + _routeId,
+            "packaged_routes_dir=" + (System.Environment.GetEnvironmentVariable("WODRA_PACKAGED_ROUTES_DIR") ?? "default"),
             "camera_view=" + _cameraView,
+            "requested_start_distance_m=" + _requestedStartDistanceMeters.ToString("F2", CultureInfo.InvariantCulture),
+            "capture_distance_m=" + _captureDistanceMeters.ToString("F2", CultureInfo.InvariantCulture),
             "actual_window=" + DisplayServer.WindowGetSize(),
             "actual_viewport=" + viewport.GetVisibleRect().Size,
             "content_scale=" + window.ContentScaleFactor.ToString(CultureInfo.InvariantCulture),
@@ -569,7 +595,9 @@ public partial class RideJitterRealtimeReviewTest : Node
             "scene_setup_ms=" + _sceneSetupMs.ToString("F1", CultureInfo.InvariantCulture),
             "route_load_ms=" + _routeLoadMs.ToString("F1", CultureInfo.InvariantCulture),
             "warmup_ms=" + _warmupMs.ToString("F1", CultureInfo.InvariantCulture),
-            "warmup_frames=" + _warmupFrames.ToString(CultureInfo.InvariantCulture)
+            "warmup_frames=" + _warmupFrames.ToString(CultureInfo.InvariantCulture),
+            "system_working_set_bytes=" + _systemWorkingSetBytes.ToString(CultureInfo.InvariantCulture),
+            "private_commit_bytes=" + _privateCommitBytes.ToString(CultureInfo.InvariantCulture)
         };
         File.WriteAllLines(Path.Combine(output, "metadata.txt"), lines, new UTF8Encoding(false));
     }
@@ -577,6 +605,8 @@ public partial class RideJitterRealtimeReviewTest : Node
     private async Task ShutdownAndQuit(int exitCode)
     {
         _recording = false;
+        _memoryProcess?.Dispose();
+        _memoryProcess = null;
         if (_rideScreen is not null && GodotObject.IsInstanceValid(_rideScreen)) _rideScreen.QueueFree();
         _session = null;
         _world = null;
@@ -588,5 +618,16 @@ public partial class RideJitterRealtimeReviewTest : Node
     }
 
     private static void SendSteering(Key key, bool pressed) => Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
+    private void SampleProcessMemory(bool force = false)
+    {
+        var now = Time.GetTicksUsec();
+        if (!force && _memoryProcess is null) return;
+        if (!force && now - _lastMemorySampleUsec < 100_000) return;
+        _memoryProcess ??= Process.GetCurrentProcess();
+        _memoryProcess.Refresh();
+        _systemWorkingSetBytes = _memoryProcess.WorkingSet64;
+        _privateCommitBytes = _memoryProcess.PrivateMemorySize64;
+        _lastMemorySampleUsec = now;
+    }
     private async Task Settle(int frames) { for (var i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
 }

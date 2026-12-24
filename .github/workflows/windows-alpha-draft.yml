@@ -7,6 +7,11 @@ on:
         description: Existing reviewed tag (vMAJOR.MINOR.PATCH-alpha.N)
         required: true
         type: string
+      includeExperimentalRoutes:
+        description: Include the opt-in Pine Hill Test route in this Alpha package
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
         shell: pwsh
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          INCLUDE_EXPERIMENTAL_ROUTES: ${{ inputs.includeExperimentalRoutes }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+-alpha\.\d+$') { throw 'Alpha tag must be vMAJOR.MINOR.PATCH-alpha.N.' }
@@ -80,9 +86,9 @@ jobs:
             PublishRoot = $env:PUBLISH_ROOT
             ReleaseNotesPath = $releaseNotes
           }
-          # Pine Hill Test is explicitly included in Alpha.92 through Alpha.95.
-          # The seven standard route packages include the mapped Gravel rail-trail and XC Skills Loop.
-          if ($env:RELEASE_TAG -in @('v0.1.0-alpha.92', 'v0.1.0-alpha.93', 'v0.1.0-alpha.94', 'v0.1.0-alpha.95')) {
+          # Standard Alpha builds use the seven stable route packages. Pine Hill
+          # remains opt-in through a workflow input so releases are not tag-number gated.
+          if ($env:INCLUDE_EXPERIMENTAL_ROUTES -eq 'true') {
             $publishArgs.IncludeExperimentalRoutes = $true
           }
           .\publish.ps1 @publishArgs

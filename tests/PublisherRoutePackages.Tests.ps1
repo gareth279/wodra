@@ -16,6 +16,19 @@ try {
     if ((@($manifest.Routes | ForEach-Object Id) -join '|') -ne ($stableRouteIds -join '|')) {
         throw 'The default package route set must exactly match the explicit Stable route allowlist.'
     }
+    foreach ($routeEntry in $manifest.Routes) {
+        if (@($routeEntry.Files).Count -lt 1) { throw "Route '$($routeEntry.Id)' has no packaged file hashes." }
+        if ($routeEntry.ProvenanceStatus -ne 'legacy-unrecorded' -or $null -ne $routeEntry.GenerationManifest) {
+            throw "Route '$($routeEntry.Id)' must identify its legacy generation provenance as unrecorded."
+        }
+        foreach ($fileRecord in $routeEntry.Files) {
+            $filePath = Join-Path (Join-Path $routeRoot $routeEntry.Id) ($fileRecord.Path -replace '/', '\')
+            if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { throw "Manifest file is missing: $filePath" }
+            if ((Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $fileRecord.Sha256) {
+                throw "Packaged asset hash mismatch: $($routeEntry.Id)/$($fileRecord.Path)"
+            }
+        }
+    }
     $stableRouteIds = @(Get-WodraStableRouteIds)
     if ((@($manifest.Routes | ForEach-Object Id) -join '|') -ne ($stableRouteIds -join '|')) {
         throw 'The default package route set must exactly match the explicit Stable route allowlist.'
@@ -33,6 +46,9 @@ try {
     $pine = @($experimental.Routes | Where-Object Id -eq 'pine-hill-test')[0]
     if ($experimental.Routes.Count -ne 8 -or $null -eq $pine -or -not $pine.IsExperimental) {
         throw 'Opt-in bundle must add exactly one explicitly experimental Pine Hill route to the seven-route built-in bundle.'
+    }
+    if (@($pine.Files | Where-Object Path -eq 'assets-manifest.json').Count -ne 1) {
+        throw 'The experimental Pine package manifest must include the authored asset manifest checksum.'
     }
     $pineDirectory = Join-Path $experimentalRoot 'pine-hill-test'
     foreach ($required in @('pine-hill-test.observations.json', 'pine-hill-test.route-points.json', 'ATTRIBUTION.md', 'assets-manifest.json',

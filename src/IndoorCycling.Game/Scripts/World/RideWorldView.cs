@@ -756,7 +756,7 @@ public partial class RideWorldView : Node3D
         GameBootstrap.Settings.GraphicsQuality = RouteSceneryLayer.NormalizeQuality(quality);
         GameBootstrap.Settings.Save();
         _productionSceneryLayer?.SetQuality(GameBootstrap.Settings.GraphicsQuality);
-        if (_routeRoot is not null && _loadedRoute?.Id != "signal-hill-big-easy-mtb")
+        if (_routeRoot is not null)
             RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
         _vegetationLayer?.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
             _session?.CurrentRideState.DistanceMeters ?? 0);
@@ -1451,7 +1451,7 @@ public partial class RideWorldView : Node3D
             if (roadCorridor is not null && terrainRoads.Length > 0)
                 roadCorridor.AddBackgroundRoads(terrainRoads);
             var terrain = new TerrainLayer { Name = "LINZTerrain" };
-            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id,terrainRoads))
+            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id, terrainRoads, route.Discipline))
             {
                 _terrainLayer = terrain;
                 _routeRoot.AddChild(terrain);
@@ -1594,12 +1594,11 @@ public partial class RideWorldView : Node3D
                 Mesh = new PlaneMesh { Size = new Vector2(maxX - minX + 400, maxZ - minZ + 400) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.22f, 0.36f, 0.18f), Roughness = 1 }
             });
-        if (route.Id != "signal-hill-big-easy-mtb")
-            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
-        if (route.Id is "pine-hill-test" or "signal-hill-big-easy-mtb")
+        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+        if (RouteSceneryLayer.Supports(route))
         {
-            _productionSceneryLayer = new RouteSceneryLayer(this, route.Id,
-                GameBootstrap.Settings.GraphicsQuality, fullRoute: true);
+            _productionSceneryLayer = new RouteSceneryLayer(this, route,
+                GameBootstrap.Settings.GraphicsQuality);
             _productionSceneryLayer.Apply();
         }
         GameLogger.Log("visual_route_loaded", new

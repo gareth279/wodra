@@ -7,6 +7,8 @@ using NVector3 = System.Numerics.Vector3;
 /// <summary>Production RideScreen scenery for validated route integrations. All instances are decorative children of the loaded route.</summary>
 public sealed class RouteSceneryLayer
 {
+    private enum SceneryProfile { Road, GravelTrail, MountainBike }
+
     private const string Assets = "res://Assets/World/VisualStudy/";
     private const double ChunkLengthMeters = 200;
     private static readonly Dictionary<string, ShaderMaterial> GroundMaterials = new(StringComparer.Ordinal);
@@ -18,7 +20,7 @@ public sealed class RouteSceneryLayer
     private readonly BackgroundStreetGeometry.RouteSegmentSpatialIndex _index;
     private readonly Node3D _root;
     private readonly Dictionary<Vector2I, List<(Vector3 A, Vector3 B, Vector3 C)>> _ground = new();
-    private readonly bool _forest;
+    private readonly SceneryProfile _profile;
     private readonly double _start;
     private readonly double _end;
     private string _quality = "medium";
@@ -29,24 +31,35 @@ public sealed class RouteSceneryLayer
     private readonly List<MultiMeshInstance3D> _nearBatches = [];
     private readonly List<MultiMeshInstance3D> _distantBatches = [];
 
-    public RouteSceneryLayer(RideWorldView world, string routeId, string quality, bool fullRoute = true)
+    public RouteSceneryLayer(RideWorldView world, RouteDefinition route, string quality,
+        double? sectionStartMeters = null, double? sectionEndMeters = null)
     {
-        _forest = routeId switch
+        _profile = (route.Environment, route.Discipline) switch
         {
-            "pine-hill-test" => false,
-            "signal-hill-big-easy-mtb" => true,
-            _ => throw new ArgumentException("No visual study for " + routeId)
+            (RouteEnvironment.Road, RouteDiscipline.Road) => SceneryProfile.Road,
+            (RouteEnvironment.Trail, RouteDiscipline.Gravel) => SceneryProfile.GravelTrail,
+            (RouteEnvironment.MountainBike, RouteDiscipline.MountainBike) => SceneryProfile.MountainBike,
+            _ => throw new ArgumentException($"No route scenery profile for {route.Environment}/{route.Discipline}.", nameof(route))
         };
-        _routeId = routeId;
+        _routeId = route.Id;
         _world = world;
         _route = world.RouteGeometry!;
-        _random = new Random(unchecked(187 + StableHash(routeId)));
-        _start = fullRoute ? 0 : routeId == "pine-hill-test" ? 85 : 35;
-        _end = fullRoute ? _route.LengthMeters : routeId == "pine-hill-test" ? 535 : 485;
+        _random = new Random(unchecked(187 + StableHash(route.Id)));
+        _start = Math.Clamp(sectionStartMeters ?? 0, 0, _route.LengthMeters);
+        _end = Math.Clamp(sectionEndMeters ?? _route.LengthMeters, _start, _route.LengthMeters);
+        if (_end <= _start) throw new ArgumentOutOfRangeException(nameof(sectionEndMeters), "Scenery section must have positive length.");
         _index = new(_route.Samples);
         _root = world.GetNode<Node3D>("RouteGeometry");
         SetQuality(quality);
     }
+
+    public static bool Supports(RouteDefinition route) => (route.Environment, route.Discipline) switch
+    {
+        (RouteEnvironment.Road, RouteDiscipline.Road) => true,
+        (RouteEnvironment.Trail, RouteDiscipline.Gravel) => true,
+        (RouteEnvironment.MountainBike, RouteDiscipline.MountainBike) => true,
+        _ => false
+    };
 
     public static string NormalizeQuality(string? quality) => quality?.Trim().ToLowerInvariant() switch
     {
@@ -124,14 +137,11 @@ public sealed class RouteSceneryLayer
         ApplySharedSurfaceMaterials(_root, _quality);
         var asphalt = Ground("asphalt_04", 4f, "727982", .87f);
         var soil = Ground("forest_ground_04", 3.2f, "e3d2b8", .90f);
-        var verge = Ground("aerial_grass_rock", 3.8f, _forest ? "b3b995" : "bfcc9a", .87f);
+        var isMountainBike = _profile == SceneryProfile.MountainBike;
+        var verge = Ground("aerial_grass_rock", 3.8f, isMountainBike ? "b3b995" : "bfcc9a", .87f);
         var concrete = Ground("asphalt_04", 1.8f, "e8e6d9", .38f);
-        var joinery = Enumerable.Range(0, 4).Select(i =>
-        {
-            var mat = new ShaderMaterial { Shader = GD.Load<Shader>(Assets + "joinery.gdshader") };
-            mat.SetShaderParameter("part", i);
-            return mat;
-        }).ToArray();
+        var windowGlass = new ShaderMaterial { Shader = GD.Load<Shader>(Assets + "joinery.gdshader") };
+        windowGlass.SetShaderParameter("part", 2);
         foreach (var item in _root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
             var parent = item.GetParent();
@@ -139,7 +149,7 @@ public sealed class RouteSceneryLayer
             // alpine tile is for route verges and tread edges; applying it over
             // terrain vertex colours flattens the mapped hillside into a grey
             // photographic texture on Compatibility.
-            if ((!_forest && parent is TerrainLayer) || parent is VegetationLayer)
+            if ((_profile == SceneryProfile.Road && parent is TerrainLayer) || parent is VegetationLayer)
                 item.MaterialOverride = verge;
             else if (parent is BackgroundStreetLayer || item.Name == "RoadRibbon" || item.Name == "SharpJoinRoadFill")
                 item.MaterialOverride = asphalt;
@@ -152,20 +162,24 @@ public sealed class RouteSceneryLayer
             else if (item.Name == "TrailShoulderBed" || item.Name == "MountainBikeSingletrackSurface")
             {
                 item.MaterialOverride = item.Name == "TrailShoulderBed" ? Ground("forest_ground_04", 3.2f, "d9c9b0", .90f) : soil;
-                if (_forest && item.Name == "TrailShoulderBed") item.Mesh = BuildTerrainFittedShoulder();
+                if (isMountainBike && item.Name == "TrailShoulderBed") item.Mesh = BuildTerrainFittedShoulder();
             }
             else if (parent is BuildingLayer)
-                DressBuilding(item, joinery);
+                DressBuilding(item, windowGlass);
         }
-        if (_forest) PlantTrail();
+        if (_profile is SceneryProfile.GravelTrail or SceneryProfile.MountainBike)
+            PlantTrail();
         else
         {
             var streets = RouteBackgroundStreetDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly,
                 $"Wodra.GameData.Routes.{_routeId}.streets.json", _routeId);
             var corridor = new RoadCorridorGeometry(_route, ProceduralRoad.WidthMeters, 3, .5f);
-            corridor.AddBackgroundRoads(BackgroundStreetGeometry.BuildTerrainCorridors(_route, streets, _index));
+            if (streets is not null)
+                corridor.AddBackgroundRoads(BackgroundStreetGeometry.BuildTerrainCorridors(_route, streets, _index));
             DressGardenFeatures(verge, corridor);
-            PlantStreetFrontages(corridor);
+            var buildingResource = $"Wodra.GameData.Routes.{_routeId}.buildings.json";
+            if (RoutePackageFiles.Exists(typeof(RouteCatalog).Assembly, buildingResource, _routeId))
+                PlantStreetFrontages(corridor);
         }
         foreach (var ((kind, chunk), transforms) in _instances)
         {
@@ -224,7 +238,7 @@ public sealed class RouteSceneryLayer
             }
             GD.Print($"[RouteScenery] route={_routeId} chunk={chunk} kind={kind} instances={transforms.Count} trianglesPerMesh={mesh.GetFaces().Length / 3}");
         }
-        if (!_forest)
+        if (_profile == SceneryProfile.Road)
         {
             var sun = _world.GetNode<DirectionalLight3D>("Sun");
             sun.RotationDegrees = new Vector3(-40, -55, 0);
@@ -267,13 +281,12 @@ public sealed class RouteSceneryLayer
         return material;
     }
 
-    private void DressBuilding(MeshInstance3D building, ShaderMaterial[] materials)
+    private void DressBuilding(MeshInstance3D building, ShaderMaterial windowGlass)
     {
         for (int s = 0; s < building.Mesh.GetSurfaceCount(); s++)
         {
             var role = building.Mesh.SurfaceGetMaterial(s).ResourceName;
-            int part = role switch { "Facade" => 0, "Roof" => 1, "Window" => 2, _ => 3 };
-            building.SetSurfaceOverrideMaterial(s, materials[part]);
+            if (role == "Window") building.SetSurfaceOverrideMaterial(s, windowGlass);
             if (role is not ("Window" or "Door")) continue;
             var vertices = building.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             for (int i = 0; i + 5 < vertices.Length; i += 6)
@@ -455,7 +468,10 @@ public sealed class RouteSceneryLayer
                 var pose = _route.GetPoseAtDistance(distance);
                 var center = ProceduralRoad.ToGodot(pose.Position);
                 var side = ProceduralRoad.ToGodot(pose.Forward).Cross(Vector3.Up).Normalized() * sign;
-                var inner = center + side * (TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters * .5f)
+                var trailWidth = _profile == SceneryProfile.MountainBike
+                    ? TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters
+                    : TrailEnvironmentBuilder.RideableTrailWidthMeters;
+                var inner = center + side * (trailWidth * .5f)
                     + Vector3.Up * .012f;
                 var outer = GroundPoint(center + side * Range(1.04f, 1.225f));
                 if (outer is { } edge)
@@ -478,21 +494,28 @@ public sealed class RouteSceneryLayer
 
     private void PlantTrail()
     {
-        int placementCount = Math.Clamp((int)Math.Round(3100 * _route.LengthMeters / 450d), 3100, 26000);
+        bool mountainBike = _profile == SceneryProfile.MountainBike;
+        int per450Meters = mountainBike ? 3100 : 1400;
+        int minimum = mountainBike ? 3100 : 1400;
+        int maximum = mountainBike ? 26000 : 12000;
+        int treeCount = mountainBike ? 720 : Math.Clamp((int)Math.Round(160 * _route.LengthMeters / 450d), 80, 480);
+        int placementCount = Math.Clamp((int)Math.Round(per450Meters * _route.LengthMeters / 450d), minimum, maximum);
         for (int i = 0; i < placementCount; i++)
         {
             double chainage = Range((float)_start, (float)_end);
             var pose = _route.GetPoseAtDistance(chainage);
             var center = ProceduralRoad.ToGodot(pose.Position);
             var side = ProceduralRoad.ToGodot(pose.Forward).Cross(Vector3.Up).Normalized();
-            bool tree = i < 720;
-            float offset = tree ? Range(5.6f, 66) : Range(1.35f, 12);
+            bool tree = i < treeCount;
+            float offset = tree
+                ? mountainBike ? Range(5.6f, 66) : Range(8f, 42f)
+                : Range(1.35f, 12);
             var pos = center + side * (_random.Next(2) == 0 ? -offset : offset);
             var near = _index.Nearest(new(pos.X, pos.Y, pos.Z));
             if (near.DistanceSquared < (tree ? 13 : 1.7f) || GroundPoint(pos) is not { } ground) continue;
             if (tree)
             {
-                bool pine = _random.NextDouble() < .43 + .20 * Math.Sin(chainage * .035);
+                bool pine = mountainBike && _random.NextDouble() < .43 + .20 * Math.Sin(chainage * .035);
                 var height = pine ? Range(9, 21) : Range(4, 12);
                 string kind = pine && offset < 25 ? "canopy" : pine ? "pine" : "broadleaf";
                 Plant(kind, ground, height * Range(.63f, 1.05f), height);

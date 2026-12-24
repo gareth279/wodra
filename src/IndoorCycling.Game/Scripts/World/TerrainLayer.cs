@@ -26,7 +26,8 @@ public partial class TerrainLayer : Node3D
     public double BuildMilliseconds { get; private set; }
 
     public bool Configure(VisualRoute route, string resourceName, string routeId,
-        IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null)
+        IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null,
+        RouteDiscipline discipline = RouteDiscipline.Road)
     {
         var data = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly, resourceName, routeId);
         if (data is null) return false;
@@ -35,9 +36,10 @@ public partial class TerrainLayer : Node3D
         _route = route;
         TerrainSpacingMeters = data.SpacingMeters;
         FarTerrainSpacingMeters = data.FarSpacingMeters;
-        var built = backgroundRoads is { Count: > 0 }
-            ? TerrainMeshGeometry.Build(data, route.Samples, backgroundRoads)
-            : TerrainMeshGeometry.Build(data, route.Samples);
+        var trailIntegration = discipline == RouteDiscipline.MountainBike
+            ? TrailTerrainIntegrationProfile.MountainBike(TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters)
+            : (TrailTerrainIntegrationProfile?)null;
+        var built = TerrainMeshGeometry.Build(data, route.Samples, backgroundRoads ?? [], trailIntegration);
         RoadClearanceAdjustedVertices = built.AdjustedForRoadClearanceVertices;
         TerrainTriangleCount = built.TriangleCount;
         RoadRefinedCellCount = built.RoadRefinedCellCount;

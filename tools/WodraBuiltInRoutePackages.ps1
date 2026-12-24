@@ -65,6 +65,11 @@ function Write-WodraBuiltInRouteBundle {
             }
             Copy-Item -LiteralPath $source -Destination (Join-Path $destination $fileName) -Force
         }
+        $generationManifestName = "$($definition.Id).generation-manifest.json"
+        $generationManifestSource = Join-Path $definition.SourceDirectory $generationManifestName
+        if (Test-Path -LiteralPath $generationManifestSource -PathType Leaf) {
+            Copy-Item -LiteralPath $generationManifestSource -Destination (Join-Path $destination $generationManifestName) -Force
+        }
         if ($definition.Id -eq 'pine-hill-test') {
             $attributionSource = Join-Path $definition.SourceDirectory 'ATTRIBUTION.md'
             if (-not (Test-Path -LiteralPath $attributionSource -PathType Leaf)) { throw 'Pine Hill alpha package is missing ATTRIBUTION.md.' }
@@ -136,12 +141,52 @@ function Write-WodraBuiltInRouteBundle {
             }
         }
 
+        $generationManifestPath = Join-Path $destination $generationManifestName
+        $generationManifest = $null
+        $provenanceStatus = 'legacy-unrecorded'
+        if (Test-Path -LiteralPath $generationManifestPath -PathType Leaf) {
+            try { $generationManifest = Get-Content -LiteralPath $generationManifestPath -Raw | ConvertFrom-Json -ErrorAction Stop }
+            catch { throw "Built-in route '$($definition.Id)' generation manifest is not valid JSON." }
+            if ($generationManifest.routeId -ne $definition.Id -or $generationManifest.schemaVersion -ne 1) {
+                throw "Built-in route '$($definition.Id)' generation manifest has an unsupported schema or route ID."
+            }
+            foreach ($generatedSidecar in @($generationManifest.sidecars)) {
+                $generatedPath = Join-Path $destination ([string]$generatedSidecar.fileName)
+                if (-not (Test-Path -LiteralPath $generatedPath -PathType Leaf)) {
+                    throw "Built-in route '$($definition.Id)' generation manifest references a missing sidecar '$($generatedSidecar.fileName)'."
+                }
+                if ((Get-FileHash -LiteralPath $generatedPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne [string]$generatedSidecar.sha256) {
+                    throw "Built-in route '$($definition.Id)' generation manifest hash mismatch for '$($generatedSidecar.fileName)'."
+                }
+            }
+            $provenanceStatus = 'recorded'
+        }
+        $packagedFiles = foreach ($file in Get-ChildItem -LiteralPath $destination -File -Recurse | Sort-Object FullName) {
+            $relative = $file.FullName.Substring($destination.Length).TrimStart('\','/') -replace '\\','/'
+            $schemaVersion = $null
+            if ($file.Extension -eq '.json') {
+                try {
+                    $jsonFile = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json -ErrorAction Stop
+                    if ($null -ne $jsonFile.schemaVersion) { $schemaVersion = [int]$jsonFile.schemaVersion }
+                    elseif ($null -ne $jsonFile.version) { $schemaVersion = [int]$jsonFile.version }
+                } catch { throw "Built-in route '$($definition.Id)' packaged JSON '$relative' is invalid." }
+            }
+            [pscustomobject]@{
+                Path = $relative
+                Sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                SchemaVersion = $schemaVersion
+            }
+        }
+
         [pscustomobject]@{
             Id = $definition.Id
             Name = [string]$route.name
             GeometryFingerprint = $fingerprint
             SourceAttribution = $attribution
             IsExperimental = [bool]$definition.IsExperimental
+            ProvenanceStatus = $provenanceStatus
+            GenerationManifest = $generationManifest
+            Files = @($packagedFiles)
         }
     }
     $manifest = [pscustomobject]@{ Version = $Version; Routes = @($manifestRoutes) }

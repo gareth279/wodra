@@ -75,7 +75,9 @@ try
         if (elevationConfig.Elevation is not { Enabled: true } elevationBuildOptions)
             throw new InvalidDataException("The route config does not enable elevation generation.");
         await ElevationPipelineRunner.RunAsync(elevationOutputDirectory, elevationConfig.Id, elevationBuildOptions);
-        await RoutePackageMetadata.RefreshAsync(elevationOutputDirectory, elevationConfig);
+        await RoutePackageMetadata.RefreshAsync(elevationOutputDirectory, elevationConfig,
+            configPath: elevationConfigPath, generatedSidecarKinds: ["route-points", "terrain"],
+            operation: "elevation-refresh");
         Console.WriteLine($"Refreshed elevation profile for {elevationConfig.Id} without rebuilding route geometry.");
         return 0;
     }
@@ -226,7 +228,8 @@ try
     if (includeTerrainAssets && result.IsValid && config.Terrain is { Enabled: true } terrain)
         await TerrainPipelineRunner.RunAsync(outputDirectory, config.Id, terrain);
     if (result.IsValid)
-        await RoutePackageMetadata.RefreshAsync(outputDirectory, config);
+        await RoutePackageMetadata.RefreshAsync(outputDirectory, config, pbf, configPath,
+            routeOnly, vegetation is null ? null : vegetationSource);
     return result.IsValid ? 0 : 2;
 }
 catch (Exception ex)
@@ -277,9 +280,12 @@ static async Task<(RouteBuildResult Result, GraphBuildStats GraphStats, double R
             .Any(gap => gap <= 0 || gap > config.MaxOutputSpacingMeters + 0.02))
         throw new InvalidDataException("Approved route contains invalid points or exceeds configured sample spacing.");
 
-    var closure = report.Legs.SingleOrDefault(leg => leg.FromAnchor == "Oval closure");
-    if (closure is null || !closure.WayIds.SequenceEqual([116726397L, 508089766L]))
-        throw new InvalidDataException("Approved route report does not contain the reviewed Cumberland/Wolseley closure.");
+    var pointsFingerprint = RoutePackageMetadata.Fingerprint(points);
+    var fileFingerprint = pointsRoot.TryGetProperty("geometryFingerprint", out var storedFingerprint)
+        ? storedFingerprint.GetString() : null;
+    if (string.IsNullOrWhiteSpace(fileFingerprint) || fileFingerprint != pointsFingerprint
+        || report.GeometryFingerprint != pointsFingerprint)
+        throw new InvalidDataException("Approved route points and report do not share the same geometry fingerprint.");
     foreach (var exclusion in config.ExcludedClosureEdges)
         if (report.RoadSegments.Any(segment => segment.WayId == exclusion.WayId
             && ((segment.FromNodeId == exclusion.FromNodeId && segment.ToNodeId == exclusion.ToNodeId)
