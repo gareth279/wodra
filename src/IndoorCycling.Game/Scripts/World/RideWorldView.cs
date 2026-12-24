@@ -1451,7 +1451,7 @@ public partial class RideWorldView : Node3D
             if (roadCorridor is not null && terrainRoads.Length > 0)
                 roadCorridor.AddBackgroundRoads(terrainRoads);
             var terrain = new TerrainLayer { Name = "LINZTerrain" };
-            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id,terrainRoads))
+            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id, terrainRoads, route.Discipline))
             {
                 _terrainLayer = terrain;
                 _routeRoot.AddChild(terrain);

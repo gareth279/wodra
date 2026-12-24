@@ -823,15 +823,10 @@ var tests = new (string Name, Action Run)[]
                             routeVisual.LengthMeters);
                         registry.GetOrAdd(chunk, BackgroundStreetGeometry.MaterialGroupForHighway(street.Highway), static () => new int[1])[0] += 2;
                     }
-                    foreach (var connection in connected.Connections)
-                    {
-                        connectionCount++;
-                        var chunk = BackgroundStreetGeometry.RouteChunkIndex(connection.RouteDistanceMeters, routeVisual.LengthMeters);
-                        registry.GetOrAdd(chunk, "junction-asphalt", static () => new int[1])[0] += 16;
-                    }
+                    connectionCount += connected.Connections.Count;
                 }
-                if (connectionCount == 0 || !registry.Items.Any(item => item.Key.Material == "junction-asphalt" && item.Value[0] > 0))
-                    throw new Exception("Signal Hill route did not register junction asphalt triangle accounting.");
+                if (connectionCount == 0 || registry.Items.Any(item => item.Key.Material == "junction-asphalt"))
+                    throw new Exception("Signal Hill connections must retain street geometry without emitting raised junction fans.");
                 foreach (var street in streets.Streets)
                     if (!registry.Items.Keys.Any(key => key.Material == BackgroundStreetGeometry.MaterialGroupForHighway(street.Highway)))
                         throw new Exception($"Signal Hill highway class {street.Highway} has no registered surface bucket.");
@@ -2887,6 +2882,88 @@ var tests = new (string Name, Action Run)[]
         var built=TerrainMeshGeometry.Build(data,route,[road]);
         Equal(1,built.RoadRefinedCellCount);Equal(32,built.TriangleCount);
     }),
+    ("MTB terrain clearance follows tread width and blends smoothly into the DEM", () =>
+    {
+        var profile = TrailTerrainIntegrationProfile.MountainBike(1.55f);
+        if (!profile.IsValid || profile.CoreRadiusMeters >= 1.5f || profile.RefinementSubdivisions < 8)
+            throw new Exception("MTB terrain must use a tread-scale core and sufficiently fine local sampling.");
+        var route = new[]
+        {
+            new VisualRouteSample(0, new Vector3(1, 0, 5), Vector3.UnitX),
+            new VisualRouteSample(8, new Vector3(9, 0, 5), Vector3.UnitX)
+        };
+        var routeBefore = route.ToArray();
+        var rawGround = new Vector3(5, 1.92f, 5);
+        var cleared = TerrainMeshGeometry.ApplyTrailTerrainBlend(rawGround, 0, 0, profile);
+        Near(-profile.SurfaceClearanceMeters, cleared.Y);
+        var inBlend = TerrainMeshGeometry.ApplyTrailTerrainBlend(rawGround, 0,
+            (profile.CoreRadiusMeters + profile.BlendRadiusMeters) * .5f, profile);
+        if (inBlend.Y <= cleared.Y || inBlend.Y >= rawGround.Y)
+            throw new Exception("MTB terrain did not interpolate from the tread clearance back toward the DEM.");
+        Near(rawGround.Y, TerrainMeshGeometry.ApplyTrailTerrainBlend(rawGround, 0, profile.BlendRadiusMeters, profile).Y);
+        var lowSide = new Vector3(5, -.2f, 5);
+        Near(-profile.SurfaceClearanceMeters, TerrainMeshGeometry.ApplyTrailTerrainBlend(lowSide, 0, 0, profile).Y);
+        var deepSide = new Vector3(5, -1, 5);
+        Near(deepSide.Y + TrailTerrainIntegrationProfile.MaximumFillMeters,
+            TerrainMeshGeometry.ApplyTrailTerrainBlend(deepSide, 0, 0, profile).Y);
+
+        var data = SyntheticTerrain(1, 1, [102, 102, 102, 102], [true]);
+        var defaultMesh = TerrainMeshGeometry.Build(data, route);
+        var integratedMesh = TerrainMeshGeometry.Build(data, route, [], profile);
+        if (integratedMesh.TriangleCount <= defaultMesh.TriangleCount)
+            throw new Exception("MTB local terrain was not adaptively sampled more finely than the legacy road-clearance mesh.");
+        var center = integratedMesh.Chunks.SelectMany(chunk => chunk.Vertices)
+            .Where(vertex => Math.Abs(vertex.X - 5) < .001 && Math.Abs(vertex.Z - 5) < .001)
+            .Select(vertex => vertex.Y).ToArray();
+        if (center.Length == 0 || center.Max() > -profile.SurfaceClearanceMeters + .001f)
+            throw new Exception("MTB terrain does not clear the rideable ribbon at the centreline.");
+        foreach (var chunk in integratedMesh.Chunks)
+        for (var i = 0; i < chunk.Indices.Length; i += 3)
+        {
+            var a = chunk.Vertices[chunk.Indices[i]];
+            var b = chunk.Vertices[chunk.Indices[i + 1]];
+            var c = chunk.Vertices[chunk.Indices[i + 2]];
+            if (!float.IsFinite(a.X + a.Y + a.Z + b.X + b.Y + b.Z + c.X + c.Y + c.Z)
+                || Vector3.Cross(b - a, c - a).LengthSquared() < 1e-10f)
+                throw new Exception("Adaptive MTB terrain emitted invalid or degenerate geometry.");
+        }
+        if (!route.SequenceEqual(routeBefore))
+            throw new Exception("Terrain integration changed the authoritative route samples.");
+
+        foreach (var id in new[] { "signal-hill-big-easy-mtb", "wodra-xc-skills-loop" })
+        {
+            var definition = RouteCatalog.GetById(id)!;
+            var visual = new VisualRoute(definition);
+            var terrain = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly,
+                $"Wodra.GameData.Routes.{id}.terrain.json", id)
+                ?? throw new Exception($"{id} has no bundled terrain for MTB integration validation.");
+            var original = TerrainMeshGeometry.Build(terrain, visual.Samples);
+            var integrated = TerrainMeshGeometry.Build(terrain, visual.Samples, [], profile);
+            if (integrated.TriangleCount <= original.TriangleCount)
+                throw new Exception($"{id} did not use the finer MTB terrain cross-section sampling.");
+            var checkedSections = 0;
+            for (var distance = 100d; distance < visual.LengthMeters; distance += 100)
+            {
+                var pose = visual.GetPoseAtDistance(distance);
+                if (!TrySampleTerrainMeshHeight(integrated, pose.Position, out var groundY)) continue;
+                checkedSections++;
+                if (groundY > pose.Position.Y + .02f)
+                    throw new Exception($"{id} terrain intrudes into the tread at {distance:F0} m by {groundY - pose.Position.Y:F2} m.");
+            }
+            if (checkedSections < visual.LengthMeters / 500)
+                throw new Exception($"{id} MTB terrain mesh does not cover enough sampled route sections ({checkedSections}).");
+            foreach (var chunk in integrated.Chunks)
+            for (var i = 0; i < chunk.Indices.Length; i += 3)
+            {
+                var a = chunk.Vertices[chunk.Indices[i]];
+                var b = chunk.Vertices[chunk.Indices[i + 1]];
+                var c = chunk.Vertices[chunk.Indices[i + 2]];
+                if (Vector3.Cross(b - a, c - a).LengthSquared() < 1e-10f)
+                    throw new Exception($"{id} MTB terrain has a degenerate triangle after cross-section refinement.");
+            }
+            Console.WriteLine($"MTB_TERRAIN {id} triangles baseline={original.TriangleCount} integrated={integrated.TriangleCount} sampled-centreline-sections={checkedSections}");
+        }
+    }),
     ("terrain NoData cells are safely omitted and adjacent chunks share edge elevations", () =>
     {
         var nodata = SyntheticTerrain(1, 1, [100, null, 100, 100], [true]);
@@ -3603,6 +3680,30 @@ static Vector3[] SyntheticSharpLoop() =>
     new(0, 0, 0), new(0, 0, -10), new(0, 0, -20), new(10, 0, -20),
     new(20, 0, -20), new(20, 0, -10), new(20, 0, 0), new(10, 0, 0), new(0, 0, 0)
 ];
+
+static bool TrySampleTerrainMeshHeight(TerrainMeshBuildResult mesh, Vector3 point, out float height)
+{
+    height = float.NegativeInfinity;
+    var found = false;
+    foreach (var chunk in mesh.Chunks.Where(chunk => !chunk.Id.StartsWith("far-", StringComparison.Ordinal)))
+    for (var i = 0; i + 2 < chunk.Indices.Length; i += 3)
+    {
+        var a = chunk.Vertices[chunk.Indices[i]];
+        var b = chunk.Vertices[chunk.Indices[i + 1]];
+        var c = chunk.Vertices[chunk.Indices[i + 2]];
+        var denominator = (b.Z - c.Z) * (a.X - c.X) + (c.X - b.X) * (a.Z - c.Z);
+        if (Math.Abs(denominator) < 1e-9) continue;
+        var wa = ((b.Z - c.Z) * (point.X - c.X) + (c.X - b.X) * (point.Z - c.Z)) / denominator;
+        var wb = ((c.Z - a.Z) * (point.X - c.X) + (a.X - c.X) * (point.Z - c.Z)) / denominator;
+        var wc = 1 - wa - wb;
+        if (wa < -1e-4 || wb < -1e-4 || wc < -1e-4) continue;
+        var sample = (float)(wa * a.Y + wb * b.Y + wc * c.Y);
+        if (!float.IsFinite(sample)) continue;
+        height = Math.Max(height, sample);
+        found = true;
+    }
+    return found;
+}
 
 static RouteTerrainData SyntheticTerrain(int columns, int rows, double?[] elevations, bool[] cellMask,
     string id = "terrain-test", double originX = 0, double originZ = 0) => new(

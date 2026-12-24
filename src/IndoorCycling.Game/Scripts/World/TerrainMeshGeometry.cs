@@ -9,6 +9,27 @@ public sealed record TerrainRoadCorridor(IReadOnlyList<Vector3> Points, float Wi
 public sealed record TerrainMeshBuildResult(TerrainChunkMeshData[] Chunks, int AdjustedForRoadClearanceVertices,
     int TriangleCount, int UniqueVertexCount, int RoadRefinedCellCount = 0);
 
+/// <summary>Rendered terrain treatment around narrow mountain-bike singletrack.</summary>
+public readonly record struct TrailTerrainIntegrationProfile(float CoreRadiusMeters, float BlendRadiusMeters,
+    float SurfaceClearanceMeters, int RefinementSubdivisions)
+{
+    public const float MaximumFillMeters = .55f;
+
+    public static TrailTerrainIntegrationProfile MountainBike(float rideableWidthMeters)
+    {
+        if (!float.IsFinite(rideableWidthMeters) || rideableWidthMeters <= 0)
+            throw new ArgumentOutOfRangeException(nameof(rideableWidthMeters));
+        var coreRadius = rideableWidthMeters * .5f * RoadRibbonMath.MaximumMiterScale + .15f;
+        return new(coreRadius, Math.Max(5f, coreRadius + 3.5f), .04f, 8);
+    }
+
+    public bool IsValid => float.IsFinite(CoreRadiusMeters) && float.IsFinite(BlendRadiusMeters)
+        && float.IsFinite(SurfaceClearanceMeters) && CoreRadiusMeters > 0
+        && BlendRadiusMeters > CoreRadiusMeters && SurfaceClearanceMeters >= 0
+        && RefinementSubdivisions is >= 2 and <= 32;
+
+}
+
 public static class RouteGroundFallbackPolicy
 {
     public static bool ShouldAddLegacyApron(bool sampledTerrainAvailable) => !sampledTerrainAvailable;
@@ -95,11 +116,15 @@ public static class TerrainMeshGeometry
             }
         }
 
-        public bool TryGetNearest(Vector3 point, double radiusMeters, out float roadY)
+        public bool TryGetNearest(Vector3 point, double radiusMeters, out float roadY) =>
+            TryGetNearest(point, radiusMeters, out roadY, out _);
+
+        public bool TryGetNearest(Vector3 point, double radiusMeters, out float roadY, out float distanceMeters)
         {
             var radiusSquared = radiusMeters * radiusMeters;
             var bestDistanceSquared = radiusSquared;
             roadY = 0;
+            distanceMeters = float.PositiveInfinity;
             var found = false;
             var centerX = Bucket(point.X); var centerZ = Bucket(point.Z);
             var range = Math.Max(1, (int)Math.Ceiling(radiusMeters / BucketSizeMeters));
@@ -125,6 +150,7 @@ public static class TerrainMeshGeometry
                     found = true;
                 }
             }
+            if (found) distanceMeters = MathF.Sqrt((float)bestDistanceSquared);
             return found;
         }
 
@@ -165,21 +191,24 @@ public static class TerrainMeshGeometry
 
     public static TerrainMeshBuildResult Build(RouteTerrainData data, IReadOnlyList<VisualRouteSample> routeSamples)
         => Build(data, routeSamples, data.Chunks.Select(c => new TerrainZoneChunk(c, data.SpacingMeters, data.VerticalBiasMeters, true))
-            .Concat(data.FarChunks.Select(c => new TerrainZoneChunk(c, data.FarSpacingMeters, data.FarVerticalBiasMeters, false))).ToArray());
+            .Concat(data.FarChunks.Select(c => new TerrainZoneChunk(c, data.FarSpacingMeters, data.FarVerticalBiasMeters, false))).ToArray(), [], null);
 
     public static TerrainMeshBuildResult Build(RouteTerrainData data,IReadOnlyList<VisualRouteSample> routeSamples,
-        IReadOnlyList<TerrainRoadCorridor> backgroundRoads)
+        IReadOnlyList<TerrainRoadCorridor> backgroundRoads, TrailTerrainIntegrationProfile? trailIntegration = null)
         => Build(data,routeSamples,data.Chunks.Select(c=>new TerrainZoneChunk(c,data.SpacingMeters,data.VerticalBiasMeters,true))
-            .Concat(data.FarChunks.Select(c=>new TerrainZoneChunk(c,data.FarSpacingMeters,data.FarVerticalBiasMeters,false))).ToArray(),backgroundRoads);
+            .Concat(data.FarChunks.Select(c=>new TerrainZoneChunk(c,data.FarSpacingMeters,data.FarVerticalBiasMeters,false))).ToArray(),backgroundRoads,trailIntegration);
 
     public static TerrainMeshBuildResult Build(RouteTerrainData data, IReadOnlyList<VisualRouteSample> routeSamples,
         IReadOnlyList<TerrainZoneChunk> chunks)
-        => Build(data,routeSamples,chunks,[]);
+        => Build(data,routeSamples,chunks,[],null);
 
     public static TerrainMeshBuildResult Build(RouteTerrainData data,IReadOnlyList<VisualRouteSample> routeSamples,
-        IReadOnlyList<TerrainZoneChunk> chunks,IReadOnlyList<TerrainRoadCorridor> backgroundRoads)
+        IReadOnlyList<TerrainZoneChunk> chunks,IReadOnlyList<TerrainRoadCorridor> backgroundRoads,
+        TrailTerrainIntegrationProfile? trailIntegration = null)
     {
         if (chunks.Count == 0 || routeSamples.Count < 2) return new([], 0, 0, 0);
+        if (trailIntegration is { IsValid: false })
+            throw new ArgumentOutOfRangeException(nameof(trailIntegration), "Trail terrain integration profile is invalid.");
         var routeIndex = new RouteSegmentSpatialIndex(routeSamples);
         var backgroundIndex=new BackgroundRoadIndex(backgroundRoads);
         var triangleGroups = new List<List<Triangle>>(chunks.Count);
@@ -205,7 +234,8 @@ public static class TerrainMeshGeometry
                 var z = chunk.OriginZ + row * zone.SpacingMeters;
                 var visualY = (float)(absoluteElevation - data.RouteStartElevationMeters - zone.VerticalBiasMeters);
                 var adjusted = AdjustForRoads(new Vector3((float)x, visualY, (float)z), zone.ApplyRoadClearance,
-                    routeIndex, backgroundIndex, data.RoadClearanceRadiusMeters, data.RoadClearanceMeters);
+                    routeIndex, backgroundIndex, data.RoadClearanceRadiusMeters, data.RoadClearanceMeters,
+                    trailIntegration: trailIntegration);
                 if (adjusted.Y < visualY - 1e-5f) adjustedCount++;
                 gridVertices[index] = adjusted;
             }
@@ -216,7 +246,7 @@ public static class TerrainMeshGeometry
                 var cell = row * chunk.Columns + column;
                 if (!chunk.CellMask[cell]) continue;
                 if (zone.ApplyRoadClearance && CellIntersectsRoadSurface(chunk.OriginX + (column + 0.5) * zone.SpacingMeters,
-                    chunk.OriginZ + (row + 0.5) * zone.SpacingMeters, zone.SpacingMeters, routeIndex,backgroundIndex))
+                    chunk.OriginZ + (row + 0.5) * zone.SpacingMeters, zone.SpacingMeters, routeIndex,backgroundIndex,trailIntegration))
                 {
                     roadRefinedCellCount++;
                     var refinedNorthwest = row * (chunk.Columns + 1) + column;
@@ -236,7 +266,7 @@ public static class TerrainMeshGeometry
                     var rawNorthEast = new Vector3((float)x1, (float)(northEastElevation - verticalOffset), (float)z0);
                     var rawSouthWest = new Vector3((float)x0, (float)(southWestElevation - verticalOffset), (float)z1);
                     var rawSouthEast = new Vector3((float)x1, (float)(southEastElevation - verticalOffset), (float)z1);
-                    const int subdivisions = 4;
+                    var subdivisions = trailIntegration?.RefinementSubdivisions ?? 4;
                     Vector3 Sample(int sampleColumn, int sampleRow)
                     {
                         var u = sampleColumn / (float)subdivisions;
@@ -246,7 +276,7 @@ public static class TerrainMeshGeometry
                         var raw = Vector3.Lerp(top, bottom, v);
                         return AdjustForRoads(raw, true, routeIndex, backgroundIndex,
                             data.RoadClearanceRadiusMeters, data.RoadClearanceMeters + 0.50,
-                            zone.SpacingMeters / subdivisions * Math.Sqrt(2));
+                            zone.SpacingMeters / subdivisions * Math.Sqrt(2), trailIntegration);
                     }
                     for (var subRow = 0; subRow < subdivisions; subRow++)
                     for (var subColumn = 0; subColumn < subdivisions; subColumn++)
@@ -323,9 +353,11 @@ public static class TerrainMeshGeometry
 
     /// <summary>Identifies coarse DEM cells that need local refinement near a rendered road corridor.</summary>
     private static bool CellIntersectsRoadSurface(double centerX, double centerZ, double spacing,
-        RouteSegmentSpatialIndex routeIndex,BackgroundRoadIndex backgroundIndex)
+        RouteSegmentSpatialIndex routeIndex,BackgroundRoadIndex backgroundIndex,
+        TrailTerrainIntegrationProfile? trailIntegration)
     {
-        var roadRadius = RoadRibbonMath.RoadWidthMeters * 0.5f * RoadRibbonMath.MaximumMiterScale;
+        var roadRadius = trailIntegration?.BlendRadiusMeters
+            ?? RoadRibbonMath.RoadWidthMeters * 0.5f * RoadRibbonMath.MaximumMiterScale;
         // A coarse cell must be refined when any of its corners can reach the road corridor.
         // Using the full diagonal avoids center-only misses at bends and along cell boundaries.
         var cellDiagonal = spacing * Math.Sqrt(2);
@@ -338,15 +370,44 @@ public static class TerrainMeshGeometry
 
     private static Vector3 AdjustForRoads(Vector3 terrainVertex, bool applyRoadClearance,
         RouteSegmentSpatialIndex routeIndex, BackgroundRoadIndex backgroundIndex,
-        double radiusMeters, double clearanceMeters, double refinementMarginMeters = 0)
+        double radiusMeters, double clearanceMeters, double refinementMarginMeters = 0,
+        TrailTerrainIntegrationProfile? trailIntegration = null)
     {
         if (!applyRoadClearance) return terrainVertex;
-        var adjusted = ApplyRoadClearance(terrainVertex, routeIndex, radiusMeters + refinementMarginMeters, clearanceMeters);
+        var adjusted = trailIntegration is { } trail
+            ? ApplyTrailTerrainIntegration(terrainVertex, routeIndex, trail)
+            : ApplyRoadClearance(terrainVertex, routeIndex, radiusMeters + refinementMarginMeters, clearanceMeters);
         if (backgroundIndex.TryNearest(adjusted, (float)(clearanceMeters + refinementMarginMeters), out var streetY,
             out var streetDistance, out var halfWidth)
             && streetDistance <= halfWidth + clearanceMeters + refinementMarginMeters)
             adjusted = new Vector3(adjusted.X, Math.Min(adjusted.Y, streetY - (float)clearanceMeters), adjusted.Z);
         return adjusted;
+    }
+
+    private static Vector3 ApplyTrailTerrainIntegration(Vector3 terrainVertex, RouteSegmentSpatialIndex routeIndex,
+        TrailTerrainIntegrationProfile profile)
+    {
+        if (!routeIndex.TryGetNearest(terrainVertex, profile.BlendRadiusMeters,
+            out var routeY, out var distanceMeters)) return terrainVertex;
+        return ApplyTrailTerrainBlend(terrainVertex, routeY, distanceMeters, profile);
+    }
+
+    /// <summary>Clears terrain under the tread and smoothly fades the cut back to surveyed ground.</summary>
+    public static Vector3 ApplyTrailTerrainBlend(Vector3 terrainVertex, float routeY, float distanceMeters,
+        TrailTerrainIntegrationProfile profile)
+    {
+        if (!profile.IsValid || !float.IsFinite(terrainVertex.Y) || !float.IsFinite(routeY)
+            || !float.IsFinite(distanceMeters) || distanceMeters < 0 || distanceMeters >= profile.BlendRadiusMeters)
+            return terrainVertex;
+        var targetY = routeY - profile.SurfaceClearanceMeters;
+        // Fill only small natural depressions under a narrow trail-side shoulder.
+        // Larger gaps retain their surveyed profile rather than growing a broad platform.
+        targetY = Math.Min(targetY, terrainVertex.Y + TrailTerrainIntegrationProfile.MaximumFillMeters);
+        var t = Math.Clamp((distanceMeters - profile.CoreRadiusMeters)
+            / (profile.BlendRadiusMeters - profile.CoreRadiusMeters), 0, 1);
+        t = t * t * (3 - 2 * t);
+        var blendedY = targetY + (terrainVertex.Y - targetY) * t;
+        return new Vector3(terrainVertex.X, blendedY, terrainVertex.Z);
     }
 
     public static Vector3 ApplyRoadClearance(Vector3 terrainVertex, IReadOnlyList<VisualRouteSample> routeSamples,

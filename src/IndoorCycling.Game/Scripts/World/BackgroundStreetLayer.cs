@@ -64,24 +64,10 @@ public partial class BackgroundStreetLayer : Node3D
                 AddTopFace(bucket.Surface,secondA,secondB,secondC);
                 bucket.TriangleCount+=2;
             }
-            foreach(var connection in connected.Connections)
-            {
-                RouteConnectionsRestored++;
-                var chunk=ChunkAt(connection.RouteDistanceMeters);
-                // The route ribbon already supplies the main-road surface. Use its exact
-                // asphalt tone for the small fan so the connection cannot read as a patch.
-                var bucket=SurfaceFor(chunk,WodraWorldStyle.Asphalt);
-                var center=ProceduralRoad.ToGodot(connection.Position+new NVector3(0,.001f,0));
-                var radius=(float)street.WidthMeters*.5f+.2f;const int sides=16;
-                for(var side=0;side<sides;side++)
-                {
-                    var a=side*Mathf.Tau/sides;var b=(side+1)*Mathf.Tau/sides;
-                    var pa=center+new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius);
-                    var pb=center+new Vector3(Mathf.Cos(b)*radius,0,Mathf.Sin(b)*radius);
-                    bucket.Surface.AddVertex(center);bucket.Surface.AddVertex(pb);bucket.Surface.AddVertex(pa);
-                }
-                bucket.TriangleCount+=sides;
-            }
+            RouteConnectionsRestored += connected.Connections.Count;
+            // The extended street ribbon already overlaps the primary road. The
+            // primary ribbon owns that pavement; a second raised fan creates a
+            // circular surface seam at every restored endpoint.
         }
 
         foreach(var group in surfaces.Items.GroupBy(pair=>pair.Key.Chunk).OrderBy(group=>group.Key))
