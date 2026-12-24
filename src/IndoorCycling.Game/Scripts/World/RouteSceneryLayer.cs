@@ -278,7 +278,7 @@ public sealed class RouteSceneryLayer
 
         var (grassRockMetres, soilGravelMetres, normalStrength) = normalized switch
         {
-            "low" => (20f, 7f, .14f),
+            "low" => (20f, 7f, 0f),
             "high" => (13f, 4.5f, .20f),
             _ => (16f, 5.6f, .18f)
         };
@@ -290,6 +290,7 @@ public sealed class RouteSceneryLayer
         material.SetShaderParameter("grass_rock_metres", grassRockMetres);
         material.SetShaderParameter("soil_gravel_metres", soilGravelMetres);
         material.SetShaderParameter("normal_strength", normalStrength);
+        material.SetShaderParameter("use_surface_detail_maps", normalized != "low");
         TerrainGroundMaterials.Add(normalized, material);
         return material;
     }

@@ -8,6 +8,7 @@ uniform sampler2D soil_gravel_map : source_color, filter_linear_mipmap_anisotrop
 uniform float grass_rock_metres = 16.0;
 uniform float soil_gravel_metres = 5.6;
 uniform float normal_strength = 0.18;
+uniform bool use_surface_detail_maps = true;
 
 varying vec3 world_position;
 varying float slope;
@@ -31,10 +32,15 @@ void fragment() {
 	vec3 terrain_tint = mix(vec3(1.16, 1.12, 1.02), COLOR.rgb * 2.0, 0.12);
 	ALBEDO = mix(grass_rock, soil_gravel, soil_weight) * terrain_tint * (0.92 + macro * 0.16);
 
-	vec3 detail_normal = texture(grass_rock_normal, grass_uv).rgb * 2.0 - 1.0;
-	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(detail_normal.r, 0.0, -detail_normal.g) * normal_strength);
+	if (use_surface_detail_maps) {
+		vec3 detail_normal = texture(grass_rock_normal, grass_uv).rgb * 2.0 - 1.0;
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(detail_normal.r, 0.0, -detail_normal.g) * normal_strength);
 
-	vec3 arm = texture(grass_rock_arm, grass_uv).rgb;
-	ROUGHNESS = clamp(arm.g, 0.68, 1.0);
-	AO = mix(1.0, arm.r, 0.28);
+		vec3 arm = texture(grass_rock_arm, grass_uv).rgb;
+		ROUGHNESS = clamp(arm.g, 0.68, 1.0);
+		AO = mix(1.0, arm.r, 0.28);
+	} else {
+		ROUGHNESS = 0.92;
+		AO = 1.0;
+	}
 }
