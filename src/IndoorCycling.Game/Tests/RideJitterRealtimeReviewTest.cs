@@ -11,7 +11,7 @@ using Godot;
 /// <summary>Real-time RideScreen frame and camera sampler for issue #93.</summary>
 public partial class RideJitterRealtimeReviewTest : Node
 {
-    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms,render_primitives,wall_frame_ms,system_working_set_bytes,private_commit_bytes\n");
+    private readonly StringBuilder _csv = new("phase,elapsed_s,delta_ms,process_ms,physics_ms,distance_m,speed_kph,cadence_rpm,rider_x,rider_y,rider_z,camera_x,camera_y,camera_z,desired_x,desired_y,desired_z,look_x,look_y,look_z,camera_distance,bounds_x,bounds_y,bounds_z,bounds_w,bounds_h,bounds_d,safe_x,safe_y,safe_w,safe_h,stable_w,stable_h,stable_d,crank_phase,sampling_enabled,camera_view,clearance,draw_calls,render_objects,video_mem_bytes,render_cpu_ms,render_gpu_ms,render_primitives,wall_frame_ms,system_working_set_bytes,private_commit_bytes,scenery_update_ms,ambient_build_ms,ambient_update_ms,rider_presentation_ms,ambient_following_ms,ambient_clearance_ms\n");
     private Process? _memoryProcess;
     private ulong _lastMemorySampleUsec;
     private long _systemWorkingSetBytes;
@@ -316,7 +316,13 @@ public partial class RideJitterRealtimeReviewTest : Node
             .Append(F(RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid()))).Append(',')
             .Append(Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)).Append(',')
             .Append(F(wallMs)).Append(',').Append(_systemWorkingSetBytes).Append(',')
-            .Append(_privateCommitBytes).AppendLine();
+            .Append(_privateCommitBytes).Append(',')
+            .Append(F(_world.LastSceneryUpdateMilliseconds)).Append(',')
+            .Append(F(_world.LastAmbientBuildMilliseconds)).Append(',')
+            .Append(F(_world.LastAmbientUpdateMilliseconds)).Append(',')
+            .Append(F(_world.LastRiderPresentationMilliseconds)).Append(',')
+            .Append(F(_world.LastAmbientFollowingMilliseconds)).Append(',')
+            .Append(F(_world.LastAmbientClearanceMilliseconds)).AppendLine();
     }
 
     private async Task CapturePhase(string phase, int seconds, string output, bool motion = false)
@@ -366,6 +372,12 @@ public partial class RideJitterRealtimeReviewTest : Node
             var renderGpu = rows.Select(fields => N(fields, 42)).Where(value => value > 0).Order().ToArray();
             var systemMemory = rows.Select(fields => N(fields, 45)).Order().ToArray();
             var privateMemory = rows.Select(fields => N(fields, 46)).Order().ToArray();
+            var sceneryUpdate = rows.Select(fields => N(fields, 47)).Order().ToArray();
+            var ambientBuild = rows.Select(fields => N(fields, 48)).Order().ToArray();
+            var ambientUpdate = rows.Select(fields => N(fields, 49)).Order().ToArray();
+            var riderPresentation = rows.Select(fields => N(fields, 50)).Order().ToArray();
+            var ambientFollowing = rows.Select(fields => N(fields, 51)).Order().ToArray();
+            var ambientClearance = rows.Select(fields => N(fields, 52)).Order().ToArray();
             var boundsWidth = Range(rows, 24);
             var boundsHeight = Range(rows, 25);
             var boundsDepth = Range(rows, 26);
@@ -380,6 +392,8 @@ public partial class RideJitterRealtimeReviewTest : Node
             output.AppendLine($"  median FPS={1000 / Pct(delta,.50):F2}; process p50/p95={Pct(process,.50):F2}/{Pct(process,.95):F2} ms; physics p50/p95={Pct(physics,.50):F2}/{Pct(physics,.95):F2} ms");
             output.AppendLine($"  draw calls p50/p95/max={Pct(drawCalls,.50):F0}/{Pct(drawCalls,.95):F0}/{drawCalls[^1]:F0}; render objects p50/p95={Pct(renderObjects,.50):F0}/{Pct(renderObjects,.95):F0}; renderer video memory p50/p95/max={Pct(videoMemory,.50) / 1048576:F1}/{Pct(videoMemory,.95) / 1048576:F1}/{videoMemory[^1] / 1048576:F1} MiB");
             output.AppendLine($"  measured render CPU p50/p95/p99={(renderCpu.Length == 0 ? "n/a" : $"{Pct(renderCpu,.50):F2}/{Pct(renderCpu,.95):F2}/{Pct(renderCpu,.99):F2} ms")}; measured render GPU p50/p95/p99={(renderGpu.Length == 0 ? "n/a" : $"{Pct(renderGpu,.50):F2}/{Pct(renderGpu,.95):F2}/{Pct(renderGpu,.99):F2} ms")}");
+            output.AppendLine($"  RideWorldView stage p50/p95/p99 ms: scenery={Pct(sceneryUpdate,.50):F3}/{Pct(sceneryUpdate,.95):F3}/{Pct(sceneryUpdate,.99):F3}; ambient build={Pct(ambientBuild,.50):F3}/{Pct(ambientBuild,.95):F3}/{Pct(ambientBuild,.99):F3}; ambient update={Pct(ambientUpdate,.50):F3}/{Pct(ambientUpdate,.95):F3}/{Pct(ambientUpdate,.99):F3}; rider presentation={Pct(riderPresentation,.50):F3}/{Pct(riderPresentation,.95):F3}/{Pct(riderPresentation,.99):F3}");
+            output.AppendLine($"  ambient substage p50/p95/p99 ms: predicted following={Pct(ambientFollowing,.50):F3}/{Pct(ambientFollowing,.95):F3}/{Pct(ambientFollowing,.99):F3}; swept clearance={Pct(ambientClearance,.50):F3}/{Pct(ambientClearance,.95):F3}/{Pct(ambientClearance,.99):F3}");
             output.AppendLine($"  process working set p50/p95/p99/max={Pct(systemMemory,.50)/1048576:F1}/{Pct(systemMemory,.95)/1048576:F1}/{Pct(systemMemory,.99)/1048576:F1}/{systemMemory[^1]/1048576:F1} MiB; private commit p50/p95/p99/max={Pct(privateMemory,.50)/1048576:F1}/{Pct(privateMemory,.95)/1048576:F1}/{Pct(privateMemory,.99)/1048576:F1}/{privateMemory[^1]/1048576:F1} MiB");
             output.AppendLine($"  actual world-bounds range m: width={boundsWidth:F4}, height={boundsHeight:F4}, depth={boundsDepth:F4}; cached root-local bounds range={stableBoundsRange:F6}; safe-rect component range={safeRect:F5}");
             output.AppendLine($"  desired camera-rider world-offset ranges m={relativeDesired[0]:F4}/{relativeDesired[1]:F4}/{relativeDesired[2]:F4}; camera-rider world-offset ranges m={relativeCamera[0]:F4}/{relativeCamera[1]:F4}/{relativeCamera[2]:F4}; camera-distance range={cameraDistanceRange:F4}m");

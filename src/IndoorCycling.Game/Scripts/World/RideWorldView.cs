@@ -119,6 +119,12 @@ public partial class RideWorldView : Node3D
     private double _lastChallengeElapsed;
     private double _steeringDiagnosticElapsed;
     public string? LastChallengeSummary { get; private set; }
+    public double LastSceneryUpdateMilliseconds { get; private set; }
+    public double LastAmbientBuildMilliseconds { get; private set; }
+    public double LastAmbientUpdateMilliseconds { get; private set; }
+    public double LastAmbientFollowingMilliseconds { get; private set; }
+    public double LastAmbientClearanceMilliseconds { get; private set; }
+    public double LastRiderPresentationMilliseconds { get; private set; }
     public double PlayerLateralOffsetMeters => _steering.LateralOffsetMeters;
     public RiderState? PacerRiderState => _pacerController?.IsInitialized == true ? _pacerController.State : null;
     public IReadOnlyList<RiderState> PacerRiderStates => _pacers.Values
@@ -645,6 +651,7 @@ public partial class RideWorldView : Node3D
             _hudController?.SetPacerPanel(null, "Choose a pacer", SelectPacerPreset,
                 BringSelectedPacerToPlayer, StopFollowingPacer);
         }
+        var riderPresentationStarted = Stopwatch.GetTimestamp();
         _riderStateSource!.Update(playerState, routeLength, _loadedRoute.GetGradientAt, delta,
             BuildExternalRiderStates(routeLength));
         _session.UpdateGhostIndicator(distance);
@@ -668,6 +675,7 @@ public partial class RideWorldView : Node3D
                     featureFrame.PitchRadians);
         }
         UpdateRemoteRiders(delta, routeLength);
+        LastRiderPresentationMilliseconds = Stopwatch.GetElapsedTime(riderPresentationStarted).TotalMilliseconds;
         var position = _rider.GlobalPosition;
         var forward = ProceduralRoad.ToGodot(pose.Forward);
         UpdateSceneryCollisionForDistance(distance);
@@ -685,7 +693,23 @@ public partial class RideWorldView : Node3D
         }
         if (_loadedRoute is { } activeRoute
             && RouteEnvironmentPolicy.For(activeRoute.Environment).SupportsAmbientActors)
-            _ambientActorManager?.UpdateForCyclists(BuildAmbientTrafficRiders(position), delta, _session.IsRidePaused);
+        {
+            var ambientBuildStarted = Stopwatch.GetTimestamp();
+            var trafficRiders = BuildAmbientTrafficRiders(position);
+            LastAmbientBuildMilliseconds = Stopwatch.GetElapsedTime(ambientBuildStarted).TotalMilliseconds;
+            var ambientUpdateStarted = Stopwatch.GetTimestamp();
+            _ambientActorManager?.UpdateForCyclists(trafficRiders, delta, _session.IsRidePaused);
+            LastAmbientUpdateMilliseconds = Stopwatch.GetElapsedTime(ambientUpdateStarted).TotalMilliseconds;
+            LastAmbientFollowingMilliseconds = _ambientActorManager?.LastTargetSpeedMilliseconds ?? 0;
+            LastAmbientClearanceMilliseconds = _ambientActorManager?.LastClearanceMilliseconds ?? 0;
+        }
+        else
+        {
+            LastAmbientBuildMilliseconds = 0;
+            LastAmbientUpdateMilliseconds = 0;
+            LastAmbientFollowingMilliseconds = 0;
+            LastAmbientClearanceMilliseconds = 0;
+        }
         _debugElapsed += delta;
         if (DebugPoseLogging && _debugElapsed >= 1)
         {
@@ -1113,7 +1137,8 @@ public partial class RideWorldView : Node3D
         }
         return new AmbientTrafficRider(rider.RiderId, currentPosition, prediction[0].Forward, speed,
             (float)RiderTrafficSeparation.RiderLengthMeters,
-            (float)(RiderTrafficSeparation.RiderHalfWidthMeters * 2), 1.8f, prediction);
+            (float)(RiderTrafficSeparation.RiderHalfWidthMeters * 2), 1.8f, prediction,
+            AmbientTrafficFollowingMath.PredictionSampleSeconds);
     }
 
     private static void LogRemoteRiderDiagnostic(string eventName, object details)
@@ -1200,6 +1225,7 @@ public partial class RideWorldView : Node3D
 
     private void UpdateSceneryCollisionForDistance(double distance)
     {
+        var started = Stopwatch.GetTimestamp();
         // Collision chunks must be active for the destination route position
         // before camera queries, especially after debug and lap jumps.
         _landmarkLayer?.UpdateForRideDistance(distance);
@@ -1210,6 +1236,7 @@ public partial class RideWorldView : Node3D
         _backgroundStreetLayer?.UpdateForRideDistance(distance);
         _routeSceneLayer?.UpdateForRideDistance(distance);
         _terrainLayer?.UpdateForRideDistance(distance);
+        LastSceneryUpdateMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
     private IReadOnlyList<RemoteHumanRiderDebugState> GetRemoteHumanRiderDiagnostics(double localDistance, double routeLength)

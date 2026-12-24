@@ -18,6 +18,7 @@ public partial class AmbientTrafficFollowingReviewTest : Node
 	{
 		try
 		{
+			VerifyTrafficOverlapFastPath();
 			var following = RunVehicleScenario(roadWidthMeters: 5.8, Straight, addGroup: true);
 			if (following.Passed || following.MinimumClearance < -.02f
 				|| Math.Abs(following.FinalSpeed - 5) > .2f || following.FinalGap is < 16 or > 24)
@@ -44,6 +45,62 @@ public partial class AmbientTrafficFollowingReviewTest : Node
 		{
 			GD.PushError($"[AmbientTrafficFollowingReview] FAIL: {ex}");
 			GetTree().Quit(1);
+		}
+	}
+
+	private void VerifyTrafficOverlapFastPath()
+	{
+		var random = new Random(19399);
+		NVector3 RandomVector(float minimum, float maximum) => new(
+			minimum + (float)random.NextDouble() * (maximum - minimum),
+			minimum + (float)random.NextDouble() * (maximum - minimum),
+			minimum + (float)random.NextDouble() * (maximum - minimum));
+		float RandomDimension(float minimum, float maximum) => minimum + (float)random.NextDouble() * (maximum - minimum);
+		for (var sample = 0; sample < 12000; sample++)
+		{
+			var firstPosition = RandomVector(-100, 100);
+			var secondPosition = sample % 2 == 0
+				? firstPosition + RandomVector(-6, 6)
+				: RandomVector(-100, 100);
+			var firstHeading = RandomVector(-1, 1);
+			var secondHeading = RandomVector(-1, 1);
+			var firstLength = RandomDimension(.2f, 5.5f);
+			var firstWidth = RandomDimension(.2f, 2.6f);
+			var firstHeight = RandomDimension(.5f, 2.4f);
+			var secondLength = RandomDimension(.2f, 5.5f);
+			var secondWidth = RandomDimension(.2f, 2.6f);
+			var secondHeight = RandomDimension(.5f, 2.4f);
+			var pose = new AmbientTrafficPose(0, secondPosition, secondHeading);
+			var exact = AmbientActorEnvelopeMath.SignedClearance(firstPosition, firstHeading,
+				firstLength, firstWidth, firstHeight, pose, secondLength, secondWidth, secondHeight)
+				<= AmbientActorEnvelopeMath.SafetyMarginMeters;
+			var optimized = AmbientActorEnvelopeMath.Overlaps(firstPosition, firstHeading,
+				firstLength, firstWidth, firstHeight, pose, secondLength, secondWidth, secondHeight);
+			if (exact != optimized)
+				throw new InvalidOperationException($"Traffic envelope broad phase changed overlap result at sample {sample}.");
+		}
+
+		var path = new AmbientActorPath(AmbientActorKind.Car, 19399, 1, Bend,
+			new AmbientSpeedRange(7, 7), roadWidthMeters: 5.8, baseLaneOffsetMeters: 1.7f);
+		var poses = new List<AmbientTrafficPose>(49);
+		for (var sample = 0; sample <= 48; sample++)
+		{
+			var seconds = sample * AmbientTrafficFollowingMath.PredictionSampleSeconds;
+			var pose = path.SampleLane(24 + 7 * seconds, 1.7f);
+			poses.Add(new AmbientTrafficPose(seconds, pose.Position, pose.Heading));
+		}
+		var current = poses[0];
+		var general = new AmbientTrafficRider("prediction", current.Position, current.Forward, 7,
+			Prediction: poses);
+		var fixedInterval = general with { PredictionSampleSeconds = AmbientTrafficFollowingMath.PredictionSampleSeconds };
+		for (var query = 0; query <= 500; query++)
+		{
+			var seconds = query * .027;
+			var expected = general.PoseAt(seconds);
+			var actual = fixedInterval.PoseAt(seconds);
+			if (NVector3.Distance(expected.Position, actual.Position) > 1e-6f
+				|| NVector3.Distance(expected.Forward, actual.Forward) > 1e-6f)
+				throw new InvalidOperationException($"Fixed-step traffic prediction changed interpolation at t={seconds:F3}s.");
 		}
 	}
 
