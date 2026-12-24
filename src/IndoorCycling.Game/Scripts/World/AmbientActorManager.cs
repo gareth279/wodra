@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
@@ -45,6 +46,8 @@ public partial class AmbientActorManager : Node3D
     public long CarNoEligiblePath { get; private set; }
     public long PedestrianNoValidPath { get; private set; }
     public long CarIllegalOnewayDirections { get; private set; }
+    public double LastTargetSpeedMilliseconds { get; private set; }
+    public double LastClearanceMilliseconds { get; private set; }
     public int PedestrianSeamOrEndSamplesExcluded { get; private set; }
     public int EligibleStreetPolylines { get; private set; }
     public int TotalStreetPolylines { get; private set; }
@@ -126,6 +129,8 @@ public partial class AmbientActorManager : Node3D
 
     private void UpdateAndCull(List<ActiveActor> actors, IReadOnlyList<AmbientTrafficRider> cyclists, double deltaSeconds)
     {
+        LastTargetSpeedMilliseconds = 0;
+        LastClearanceMilliseconds = 0;
         var playerPosition = cyclists.FirstOrDefault(rider => rider.RiderId == "player").Position;
         var activeTraffic = actors.Where(actor => actor.State.Active).Select(ToTrafficRider).ToArray();
         var pedestrians = activeTraffic.Where(actor => actor.RiderId.StartsWith("pedestrian-", StringComparison.Ordinal)).ToArray();
@@ -179,13 +184,17 @@ public partial class AmbientActorManager : Node3D
                     actor.LaneOffsetMeters = ApproachLane(actor.LaneOffsetMeters,
                         SafeYieldLaneOffset(actor.Path), deltaSeconds);
                 }
+                var targetSpeedStarted = Stopwatch.GetTimestamp();
                 var targetSpeed = AmbientTrafficFollowingMath.TargetSpeed(actor.Path, actor.DistanceAlongPath,
                     actor.LaneOffsetMeters, actor.CruiseSpeedMetersPerSecond, rightOfWayObstacles);
+                LastTargetSpeedMilliseconds += Stopwatch.GetElapsedTime(targetSpeedStarted).TotalMilliseconds;
                 if (actor.YieldingToPlayerId is not null)
                     targetSpeed = Math.Min(targetSpeed, actor.State.SpeedMetersPerSecond);
                 speed = AmbientTrafficFollowingMath.ApproachSpeed(speed, targetSpeed, deltaSeconds);
+                var clearanceStarted = Stopwatch.GetTimestamp();
                 speed = AmbientTrafficFollowingMath.ClampSpeedForClearance(actor.Path, actor.DistanceAlongPath,
                     speed, deltaSeconds, cyclists, pedestrians, otherCars, actor.LaneOffsetMeters);
+                LastClearanceMilliseconds += Stopwatch.GetElapsedTime(clearanceStarted).TotalMilliseconds;
             }
             var movingState = actor.State with { SpeedMetersPerSecond = speed };
             var nextDistance = AmbientActorMath.AdvancePathDistance(actor.Path, actor.DistanceAlongPath,
@@ -243,7 +252,7 @@ public partial class AmbientActorManager : Node3D
         var kind = isCar ? "car" : "pedestrian";
         return new AmbientTrafficRider($"{kind}-{actor.State.ActorId}",
             ToNumerics(actor.State.WorldPosition), ToNumerics(actor.State.Heading), actor.State.SpeedMetersPerSecond,
-            length, width, height, prediction);
+            length, width, height, prediction, AmbientTrafficFollowingMath.PredictionSampleSeconds);
     }
 
     private static bool TryGetCarActorId(string riderId, out long actorId)

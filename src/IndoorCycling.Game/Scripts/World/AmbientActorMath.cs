@@ -29,7 +29,8 @@ public readonly record struct AmbientSpawnSelection(int PathIndex, double Distan
 public readonly record struct AmbientTrafficPose(double TimeSeconds, Vector3 Position, Vector3 Forward);
 public readonly record struct AmbientTrafficRider(string RiderId, Vector3 Position, Vector3 Forward,
     float SpeedMetersPerSecond, float LengthMeters = 1.9f, float WidthMeters = .86f,
-    float HeightMeters = 1.8f, IReadOnlyList<AmbientTrafficPose>? Prediction = null)
+    float HeightMeters = 1.8f, IReadOnlyList<AmbientTrafficPose>? Prediction = null,
+    float PredictionSampleSeconds = 0)
 {
     public AmbientTrafficPose PoseAt(double seconds)
     {
@@ -37,15 +38,32 @@ public readonly record struct AmbientTrafficRider(string RiderId, Vector3 Positi
             return new AmbientTrafficPose(seconds, Position + HorizontalUnit(Forward) *
                 (Math.Max(0, SpeedMetersPerSecond) * (float)seconds), Forward);
         if (seconds <= samples[0].TimeSeconds) return samples[0];
-        // Traffic predictions are queried for each vehicle/obstacle pair at many
-        // look-ahead samples. Binary search keeps this bounded as population grows.
         var low = 0;
         var high = samples.Count - 1;
-        while (high - low > 1)
+        var foundSpan = false;
+        if (PredictionSampleSeconds > 0 && samples.Count > 1 && double.IsFinite(seconds))
         {
-            var middle = low + (high - low) / 2;
-            if (seconds <= samples[middle].TimeSeconds) high = middle;
-            else low = middle;
+            // Production predictions use a fixed interval. Index directly for the
+            // dozens of repeated look-ahead queries in every traffic update while
+            // retaining the same interpolation used by the general binary-search path.
+            var uniformIndex = (int)Math.Floor((seconds - samples[0].TimeSeconds) / PredictionSampleSeconds);
+            if (uniformIndex >= 0 && uniformIndex < samples.Count - 1)
+            {
+                low = uniformIndex;
+                high = low + 1;
+                foundSpan = samples[low].TimeSeconds <= seconds && seconds <= samples[high].TimeSeconds;
+            }
+        }
+        if (!foundSpan)
+        {
+            // Traffic predictions are queried for each vehicle/obstacle pair at many
+            // look-ahead samples. Binary search keeps arbitrary predictions bounded.
+            while (high - low > 1)
+            {
+                var middle = low + (high - low) / 2;
+                if (seconds <= samples[middle].TimeSeconds) high = middle;
+                else low = middle;
+            }
         }
         if (seconds <= samples[^1].TimeSeconds)
         {
@@ -82,9 +100,37 @@ public static class AmbientActorEnvelopeMath
 
     public static bool Overlaps(Vector3 firstBase, Vector3 firstForward, float firstLength,
         float firstWidth, float firstHeight, AmbientTrafficPose secondPose, float secondLength,
-        float secondWidth, float secondHeight, float safetyMargin = SafetyMarginMeters) =>
-        SignedClearance(firstBase, firstForward, firstLength, firstWidth, firstHeight,
+        float secondWidth, float secondHeight, float safetyMargin = SafetyMarginMeters)
+    {
+        if (!float.IsFinite(safetyMargin))
+            return SignedClearance(firstBase, firstForward, firstLength, firstWidth, firstHeight,
+                secondPose, secondLength, secondWidth, secondHeight) <= safetyMargin;
+        if (!Finite(firstBase) || !Finite(firstForward) || !Finite(secondPose.Position)
+            || !Finite(secondPose.Forward) || !float.IsFinite(firstLength) || !float.IsFinite(secondLength)
+            || !float.IsFinite(firstWidth) || !float.IsFinite(secondWidth)
+            || !float.IsFinite(firstHeight) || !float.IsFinite(secondHeight)) return false;
+
+        var verticalSeparation = Math.Max(secondPose.Position.Y - (firstBase.Y + firstHeight),
+            firstBase.Y - (secondPose.Position.Y + secondHeight));
+        if (verticalSeparation > safetyMargin) return false;
+
+        // The horizontal circumscribed circles are a conservative broad phase: if
+        // they cannot touch, the oriented rectangular envelopes cannot overlap.
+        // The exact SAT test below still decides every nearby pair.
+        var firstHalfLength = firstLength * .5f;
+        var firstHalfWidth = firstWidth * .5f;
+        var secondHalfLength = secondLength * .5f;
+        var secondHalfWidth = secondWidth * .5f;
+        var firstRadius = MathF.Sqrt(firstHalfLength * firstHalfLength + firstHalfWidth * firstHalfWidth);
+        var secondRadius = MathF.Sqrt(secondHalfLength * secondHalfLength + secondHalfWidth * secondHalfWidth);
+        var maximumCentreDistance = firstRadius + secondRadius + safetyMargin;
+        var dx = secondPose.Position.X - firstBase.X;
+        var dz = secondPose.Position.Z - firstBase.Z;
+        if (dx * dx + dz * dz > maximumCentreDistance * maximumCentreDistance) return false;
+
+        return SignedClearance(firstBase, firstForward, firstLength, firstWidth, firstHeight,
             secondPose, secondLength, secondWidth, secondHeight) <= safetyMargin;
+    }
 
     /// <summary>Positive means separated, zero touches, negative means model-envelope penetration.</summary>
     public static float SignedClearance(Vector3 firstBase, Vector3 firstForward, float firstLength,

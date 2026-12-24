@@ -16,6 +16,7 @@ param(
     [string] $Window = '1152x648',
     [int] $ClipFrames = 45,
     [int] $VisibleRiders = 12,
+    [switch] $SkipCheckpointCaptures,
     [string] $OutputRoot = 'artifacts/graphics-architecture-v2',
     [string] $PackagedRoutesDirectory = ''
 )
@@ -63,6 +64,7 @@ for ($repeat = 1; $repeat -le $Repeats; $repeat++) {
         $args += @('--', '--require-userdata-under', $sandbox, "--graphics-v2-profile=$Profile", "--graphics-v2-quality=$Quality", "--graphics-v2-route=$Route", "--graphics-v2-camera=$Camera", "--graphics-v2-start-distance=$($StartDistance.ToString([Globalization.CultureInfo]::InvariantCulture))", "--graphics-v2-power-wkg=$($PowerWkg.ToString([Globalization.CultureInfo]::InvariantCulture))", "--graphics-v2-window=$Window", "--graphics-v2-clip-frames=$ClipFrames", "--bike-bench-visible-riders=$VisibleRiders", "--review-output-dir=$out")
         if ($RideMeters -gt 0) { $args += "--graphics-v2-validation-meters=$($RideMeters.ToString([Globalization.CultureInfo]::InvariantCulture))" }
         if ($VisualStudy) { $args += "--visual-study=$VisualStudy" }
+        if ($SkipCheckpointCaptures) { $args += '--graphics-v2-skip-checkpoint-captures' }
         if ($Explore) { $args += "--explore-visual-study" }
         Write-Host "[$Method/$Driver/$Profile] repeat $repeat/$Repeats -> $out"
         $processTimer = [System.Diagnostics.Stopwatch]::StartNew()

@@ -12,6 +12,7 @@ public sealed class RouteSceneryLayer
     private const string Assets = "res://Assets/World/VisualStudy/";
     private const double ChunkLengthMeters = 200;
     private static readonly Dictionary<string, ShaderMaterial> GroundMaterials = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, ShaderMaterial> TerrainGroundMaterials = new(StringComparer.Ordinal);
     private readonly Random _random;
     private readonly Dictionary<(string Kind, int Chunk), List<Transform3D>> _instances = new();
     private readonly RideWorldView _world;
@@ -145,11 +146,9 @@ public sealed class RouteSceneryLayer
         foreach (var item in _root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
             var parent = item.GetParent();
-            // Preserve the mapped, vertex-painted Signal Hill DEM palette. The
-            // alpine tile is for route verges and tread edges; applying it over
-            // terrain vertex colours flattens the mapped hillside into a grey
-            // photographic texture on Compatibility.
-            if ((_profile == SceneryProfile.Road && parent is TerrainLayer) || parent is VegetationLayer)
+            if (parent is TerrainLayer)
+                item.MaterialOverride = TerrainGround(_quality);
+            else if (parent is VegetationLayer)
                 item.MaterialOverride = verge;
             else if (parent is BackgroundStreetLayer || item.Name == "RoadRibbon" || item.Name == "SharpJoinRoadFill")
                 item.MaterialOverride = asphalt;
@@ -270,6 +269,30 @@ public sealed class RouteSceneryLayer
         mat.SetShaderParameter("tint", new Color(tint));
         mat.SetShaderParameter("detail_strength", strength);
         return mat;
+    }
+
+    private static ShaderMaterial TerrainGround(string? quality)
+    {
+        var normalized = NormalizeQuality(quality);
+        if (TerrainGroundMaterials.TryGetValue(normalized, out var material)) return material;
+
+        var (grassRockMetres, soilGravelMetres, normalStrength) = normalized switch
+        {
+            "low" => (20f, 7f, 0f),
+            "high" => (13f, 4.5f, .20f),
+            _ => (16f, 5.6f, .18f)
+        };
+        material = new ShaderMaterial { Shader = GD.Load<Shader>(Assets + "terrain.gdshader") };
+        material.SetShaderParameter("grass_rock_map", GD.Load<Texture2D>(Assets + "aerial_grass_rock-color.jpg"));
+        material.SetShaderParameter("grass_rock_normal", GD.Load<Texture2D>(Assets + "aerial_grass_rock-normal.jpg"));
+        material.SetShaderParameter("grass_rock_arm", GD.Load<Texture2D>(Assets + "aerial_grass_rock-arm.jpg"));
+        material.SetShaderParameter("soil_gravel_map", GD.Load<Texture2D>(Assets + "forest_ground_04-color.jpg"));
+        material.SetShaderParameter("grass_rock_metres", grassRockMetres);
+        material.SetShaderParameter("soil_gravel_metres", soilGravelMetres);
+        material.SetShaderParameter("normal_strength", normalStrength);
+        material.SetShaderParameter("use_surface_detail_maps", normalized != "low");
+        TerrainGroundMaterials.Add(normalized, material);
+        return material;
     }
 
     private static ShaderMaterial Roadside(Color color, bool timber)
