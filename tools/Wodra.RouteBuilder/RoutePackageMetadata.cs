@@ -63,12 +63,12 @@ internal static class RoutePackageMetadata
         reportNode["sourceAttribution"] = attribution;
         await File.WriteAllTextAsync(reportPath, reportNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
-        await WriteGenerationManifestAsync(outputDirectory, config, pbfPath, configPath, routeOnly,
+        await WriteGenerationManifestAsync(outputDirectory, config, reportNode, pbfPath, configPath, routeOnly,
             vegetationSourcePath, fingerprint, generatedSidecarKinds, operation);
     }
 
     private static async Task WriteGenerationManifestAsync(string outputDirectory, RouteAuthoringConfig config,
-        string? pbfPath, string? configPath, bool routeOnly, string? vegetationSourcePath, string geometryFingerprint,
+        JsonNode reportNode, string? pbfPath, string? configPath, bool routeOnly, string? vegetationSourcePath, string geometryFingerprint,
         IReadOnlyCollection<string>? generatedSidecarKinds, string? operation)
     {
         var manifestPath = Path.Combine(outputDirectory, $"{config.Id}.generation-manifest.json");
@@ -81,21 +81,52 @@ internal static class RoutePackageMetadata
             : new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
         var nowText = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
 
-        JsonNode? sourceData;
+        var previousSources = previous?["sourceData"] is JsonArray existingSources
+            ? existingSources.OfType<JsonObject>().ToArray()
+            : [];
+        var sources = new JsonArray();
         if (!string.IsNullOrWhiteSpace(pbfPath))
         {
             var fullPbfPath = Path.GetFullPath(pbfPath);
             if (!File.Exists(fullPbfPath)) throw new FileNotFoundException("Route source data is missing while writing provenance.", fullPbfPath);
-            var sources = new JsonArray { CreateSourceDataRecord("route-osm", fullPbfPath) };
+            sources.Add(CreateSourceDataRecord("route-osm", fullPbfPath));
             if (!string.IsNullOrWhiteSpace(vegetationSourcePath))
             {
                 var fullVegetationPath = Path.GetFullPath(vegetationSourcePath);
                 if (!string.Equals(fullVegetationPath, fullPbfPath, StringComparison.OrdinalIgnoreCase))
                     sources.Add(CreateSourceDataRecord("vegetation", fullVegetationPath));
             }
-            sourceData = sources;
         }
-        else sourceData = previous?["sourceData"]?.DeepClone();
+
+        var selectedElevationAssets = reportNode["elevation"]?["selectedAssets"] as JsonArray;
+        if (selectedElevationAssets is { Count: > 0 })
+        {
+            var cacheDirectory = ResolveElevationCacheDirectory(config);
+            foreach (var asset in selectedElevationAssets.OfType<JsonObject>())
+                sources.Add(CreateElevationSourceDataRecord(asset, cacheDirectory));
+        }
+        else
+        {
+            foreach (var source in previousSources.Where(source =>
+                         !string.Equals(source["role"]?.GetValue<string>(), "route-osm", StringComparison.OrdinalIgnoreCase)
+                         && !string.Equals(source["role"]?.GetValue<string>(), "vegetation", StringComparison.OrdinalIgnoreCase)))
+                sources.Add(source.DeepClone());
+        }
+
+        if (string.IsNullOrWhiteSpace(pbfPath))
+        {
+            foreach (var source in previousSources.Where(source =>
+                         string.Equals(source["role"]?.GetValue<string>(), "route-osm", StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(source["role"]?.GetValue<string>(), "vegetation", StringComparison.OrdinalIgnoreCase)))
+                sources.Add(source.DeepClone());
+
+            var hasPreviousRouteSource = sources.OfType<JsonObject>().Any(source =>
+                string.Equals(source["role"]?.GetValue<string>(), "route-osm", StringComparison.OrdinalIgnoreCase));
+            var reportedPbfFileName = reportNode["sourcePbfFilename"]?.GetValue<string>();
+            if (!hasPreviousRouteSource && !string.IsNullOrWhiteSpace(reportedPbfFileName))
+                sources.Add(CreateUnverifiedSourceDataRecord("route-osm", reportedPbfFileName));
+        }
+        JsonNode? sourceData = sources.Count == 0 ? null : sources;
 
         var fullConfigPath = string.IsNullOrWhiteSpace(configPath) ? null : Path.GetFullPath(configPath);
         var configSha256 = fullConfigPath is not null && File.Exists(fullConfigPath)
@@ -157,7 +188,11 @@ internal static class RoutePackageMetadata
             ? previous?["generator"]?["sourceTreeClean"]?.GetValue<bool>() is false ? "previously-dirty" : ""
             : repositoryRoot is null ? null : RunGit(repositoryRoot, "status", "--porcelain", "--untracked-files=no",
                 "--", "tools/Wodra.RouteBuilder", "tools/WodraBuiltInRoutePackages.ps1");
-        var completeSources = sourceData is JsonArray sourceArray && sourceArray.Count > 0;
+        var sourceArray = sourceData as JsonArray;
+        var hasVerifiedRouteSource = sourceArray?.OfType<JsonObject>().Any(item =>
+            string.Equals(item["role"]?.GetValue<string>(), "route-osm", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(item["sha256"]?.GetValue<string>())) == true;
+        var hasAnySource = sourceArray is { Count: > 0 };
         var allSidecarsHaveGenerationTime = sidecars.OfType<JsonObject>().All(item => item["generatedAtUtc"] is not null);
         var resolvedOperation = operation ?? (routeOnly ? "route-only-build" : pbfPath is null ? "metadata-refresh" : "full-build");
         var originalGenerationTime = previous?["generatedAtUtc"]?.DeepClone()
@@ -176,8 +211,9 @@ internal static class RoutePackageMetadata
             ["schemaVersion"] = 1,
             ["routeId"] = config.Id,
             ["geometryFingerprint"] = geometryFingerprint,
-            ["provenanceStatus"] = completeSources && allSidecarsHaveGenerationTime
-                ? "complete" : completeSources ? "source-verified-legacy-sidecars" : "source-data-unknown",
+            ["provenanceStatus"] = hasVerifiedRouteSource && allSidecarsHaveGenerationTime
+                ? "complete" : hasVerifiedRouteSource ? "source-verified-legacy-sidecars"
+                : hasAnySource ? "partial-source-data" : "source-data-unknown",
             ["operation"] = resolvedOperation,
             ["generatedAtUtc"] = originalGenerationTime,
             ["lastUpdatedAtUtc"] = nowText,
@@ -208,19 +244,72 @@ internal static class RoutePackageMetadata
     {
         if (!File.Exists(path)) throw new FileNotFoundException("Route source data is missing while writing provenance.", path);
         var fileName = Path.GetFileName(path);
-        var match = Regex.Match(fileName, @"-(?<date>\d{6})(?=\.osm\.pbf$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        string? snapshotDate = null;
-        if (match.Success && DateOnly.TryParseExact("20" + match.Groups["date"].Value, "yyyyMMdd",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
-            snapshotDate = parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return new JsonObject
         {
             ["role"] = role,
             ["fileName"] = fileName,
-            ["snapshotDate"] = snapshotDate,
+            ["snapshotDate"] = ParsePbfSnapshotDate(fileName),
             ["sha256"] = HashFile(path)
         };
     }
+
+    private static JsonObject CreateUnverifiedSourceDataRecord(string role, string fileName) => new()
+    {
+        ["role"] = role,
+        ["fileName"] = Path.GetFileName(fileName),
+        ["snapshotDate"] = ParsePbfSnapshotDate(Path.GetFileName(fileName)),
+        ["sha256"] = null,
+        ["verification"] = "reported-by-legacy-route-report; source file not available",
+        ["availableInLocalCache"] = false
+    };
+
+    private static string? ParsePbfSnapshotDate(string fileName)
+    {
+        var match = Regex.Match(fileName, @"-(?<date>\d{6})(?=\.osm\.pbf$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success && DateOnly.TryParseExact("20" + match.Groups["date"].Value, "yyyyMMdd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            ? parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : null;
+    }
+
+    private static JsonObject CreateElevationSourceDataRecord(JsonObject asset, string? cacheDirectory)
+    {
+        var url = asset["url"]?.GetValue<string>();
+        var fileName = !string.IsNullOrWhiteSpace(url)
+            ? Path.GetFileName(new Uri(url, UriKind.Absolute).AbsolutePath)
+            : asset["fileName"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(fileName))
+            throw new InvalidDataException("An elevation source asset must provide a URL or file name.");
+
+        var source = new JsonObject
+        {
+            ["role"] = "elevation-dem",
+            ["fileName"] = fileName,
+            ["itemId"] = asset["itemId"]?.DeepClone(),
+            ["url"] = url,
+            ["resolution"] = asset["resolution"]?.DeepClone(),
+            ["cachedBytesAtGeneration"] = asset["cachedBytes"]?.DeepClone(),
+            ["reportedChecksum"] = asset["checksum"]?.DeepClone(),
+            ["crs"] = asset["crs"]?.DeepClone()
+        };
+
+        if (!string.IsNullOrWhiteSpace(cacheDirectory))
+        {
+            var cachedPath = Path.Combine(Path.GetFullPath(cacheDirectory), "rasters", fileName);
+            var exists = File.Exists(cachedPath);
+            source["availableInLocalCache"] = exists;
+            if (exists) source["localSha256"] = HashFile(cachedPath);
+        }
+        return source;
+    }
+
+    private static string? ResolveElevationCacheDirectory(RouteAuthoringConfig config) =>
+        config.Terrain is { Enabled: true } terrain ? terrain.ElevationCacheDirectory
+        : config.Buildings is { Enabled: true } buildings ? buildings.ElevationCacheDirectory
+        : config.Vegetation is { Enabled: true } vegetation ? vegetation.ElevationCacheDirectory
+        : config.StreetFurniture is { Enabled: true } furniture ? furniture.ElevationCacheDirectory
+        : config.BackgroundStreets is { Enabled: true } streets ? streets.ElevationCacheDirectory
+        : null;
 
     private static string HashFile(string path)
     {
