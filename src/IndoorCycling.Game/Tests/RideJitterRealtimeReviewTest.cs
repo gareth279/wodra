@@ -172,7 +172,11 @@ public partial class RideJitterRealtimeReviewTest : Node
                 {
                     await CaptureStudyViews(output, "before");
                     var timer = System.Diagnostics.Stopwatch.StartNew();
-                    new RouteSceneryLayer(_world, _routeId, _graphicsProfile, fullRoute: false).Apply();
+                    var activeRoute = _session.CurrentRoute
+                        ?? throw new InvalidOperationException("The scenery study has no active route definition.");
+                    var sectionStart = Math.Max(0, _session.CurrentRideState.DistanceMeters - 235);
+                    var sectionEnd = Math.Min(_world.RouteGeometry!.LengthMeters, sectionStart + 450);
+                    new RouteSceneryLayer(_world, activeRoute, _graphicsProfile, sectionStart, sectionEnd).Apply();
                     File.WriteAllText(Path.Combine(output, "art-setup-ms.txt"), timer.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture));
                     await CaptureStudyViews(output, "after");
                 }
