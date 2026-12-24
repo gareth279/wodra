@@ -15,7 +15,7 @@ public static class WodraWorldStyle
     public static readonly Color Asphalt = new(0.20f, 0.21f, 0.22f);
 
     public const float SunEnergy = 1.08f;
-    public const float AmbientEnergy = 0.62f;
+    public const float AmbientEnergy = 0.72f;
     public const float FogDensity = 0.0018f;
     public const float FogAerialPerspective = 0.18f;
     public const float FogSkyAffect = 0.22f;

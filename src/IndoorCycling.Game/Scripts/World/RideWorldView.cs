@@ -219,7 +219,7 @@ public partial class RideWorldView : Node3D
                 BackgroundMode = Godot.Environment.BGMode.Sky,
                 Sky = sky,
                 AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-                AmbientLightSkyContribution = 0.58f,
+                AmbientLightSkyContribution = 0.66f,
                 AmbientLightEnergy = WodraWorldStyle.AmbientEnergy,
                 ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
                 FogEnabled = true,
