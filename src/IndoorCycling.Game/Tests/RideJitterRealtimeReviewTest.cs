@@ -75,6 +75,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             var validationRideArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-validation-meters=", StringComparison.Ordinal));
             var validationRideMeters = validationRideArg is null ? 0d
                 : double.Parse(validationRideArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
+            var skipCheckpointCaptures = args.Contains("--graphics-v2-skip-checkpoint-captures", StringComparer.Ordinal);
             var cameraArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-camera=", StringComparison.Ordinal));
             _cameraView = cameraArg?.Split('=', 2)[1] ?? _cameraView;
             var startDistanceArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-start-distance=", StringComparison.Ordinal));
@@ -205,7 +206,7 @@ public partial class RideJitterRealtimeReviewTest : Node
                     throw new ArgumentOutOfRangeException(nameof(validationRideMeters), "A production scenery validation ride is capped at 50 km.");
                 var validationStart = _session.CurrentRideState.DistanceMeters;
                 var validationEnd = validationStart + validationRideMeters;
-                var sceneryCheckpoints = _routeId == "signal-hill-big-easy-mtb"
+                var sceneryCheckpoints = !skipCheckpointCaptures && _routeId == "signal-hill-big-easy-mtb"
                     ? new[] { 350d, 430d, 455d, 520d }
                     : Array.Empty<double>();
                 var savedCheckpoints = new HashSet<int>();
