@@ -66,6 +66,18 @@ Implementation: `src/IndoorCycling.Game/Scripts/World/ChaseCamera.cs`, `RideWorl
 
 Automated enforcement: camera/framing and obstruction recovery review scenes in the Windows workflow. The accepted owner framing/visual result remains subject to in-game review; CI is not visual approval.
 
+## Practical rendering across developer hardware
+
+WODRA development must remain practical on ordinary desktop hardware. Specialist GPUs are not prerequisites for application builds, route generation, or tests. New development workflows must keep their tools and validation usable without dedicated high-end graphics hardware.
+
+- Prefer efficient real-time rendering, reusable geometry, instancing, procedural materials, and distance-aware visibility/detail over one-off complex meshes or costly per-object work.
+- Keep graphical complexity scalable through the existing quality settings. Low quality must remain usable on integrated graphics and preserve the route's readable natural surfaces. Do not lower capable systems' default quality to compensate for older GPUs.
+- Aim for sustained 60 FPS on modest dedicated graphics hardware where practical. Report integrated-GPU limits clearly rather than treating them as a reason to make specialist hardware mandatory.
+- Measure visual gains against CPU and GPU frame-time, memory, load and traversal stutter, implementation complexity, and maintenance cost. Compare a representative moving ride with matched hardware, renderer, resolution, camera and settings; stationary captures alone do not establish traversal performance.
+- Record the hardware and graphics settings used for performance claims, and keep changes shared across route profiles unless route data itself demonstrates a general need for a separate profile.
+
+Automated enforcement: Windows builds and route/scene regressions run without Epic's proprietary SDK on the standard Windows CI runner. Performance claims still require repeatable captures on ordinary development hardware; CI pass status alone does not prove a frame-rate target.
+
 ## Optional trail lines are presentation observers
 
 Authored MTB feature lines are route-relative content attached only to routes that explicitly enable `SupportsTrailFeatures`. Their surfaces, rollers, berms, visual airtime, feedback, and optional Gaming score are downstream observers. They cannot change authoritative route distance, elevation, gradient resistance, telemetry, trainer commands, FIT inputs, or camera defaults. The default zero steering line on the fictional XC course is the rollable bypass at every jump; steering chooses the authored side line. Lap progress remains on the canonical route reference chainage, line transitions interpolate inside their authored windows, and each feature can score at most once per route lap. Since the current shared route progress does not encode branch identity and exact branch-specific timing, this course disables ghosts, route PBs, pacers, AI cyclists, and multiplayer. Do not enable competitive comparisons until branch-aware progress is implemented and validated.
