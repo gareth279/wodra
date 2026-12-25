@@ -48,13 +48,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Godot project import failed (exit $LASTEXITCODE); production scene was not started." }
 
     $reviewLog = Join-Path $reviewRoot 'gravel-review.log'
+    $stdoutLog = Join-Path $reviewRoot 'gravel-review.stdout.log'
+    $stderrLog = Join-Path $reviewRoot 'gravel-review.stderr.log'
     $sceneArgs = @('--path', $project, '--scene', $ScenePath, '--log-file', $reviewLog)
     if ($Headless) { $sceneArgs = @('--headless') + $sceneArgs }
     if ($ForceWindowsDisplay) { $sceneArgs = @('--display-driver', 'windows', '--rendering-driver', 'opengl3') + $sceneArgs }
-    & $godot @sceneArgs
-    if ($LASTEXITCODE -ne 0) {
-        if (Test-Path -LiteralPath $reviewLog) { Get-Content -LiteralPath $reviewLog -Tail 180 | Write-Output }
-        throw "Gravel production-scene review failed (exit $LASTEXITCODE); log: $reviewLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
+    $sceneProcess = Start-Process -FilePath $godot -ArgumentList $sceneArgs -Wait -PassThru `
+        -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog
+    if ($sceneProcess.ExitCode -ne 0) {
+        foreach ($path in @($reviewLog, $stdoutLog, $stderrLog)) {
+            if (Test-Path -LiteralPath $path) {
+                Write-Output "--- $path ---"
+                Get-Content -LiteralPath $path -Tail 180 | Write-Output
+            }
+        }
+        throw "Gravel production-scene review failed (exit $($sceneProcess.ExitCode)); logs: $reviewLog, $stdoutLog, $stderrLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
     }
     Write-Host "Gravel review artifacts: $env:WODRA_REVIEW_OUTPUT"
     Write-Host "Disposable user data: $reviewRoot"
