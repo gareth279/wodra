@@ -167,7 +167,12 @@ public partial class MountainBikeRideScreenReviewTest : Node
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/MountainBikeSingletrackSurface") is not null
                 && world.GetNodeOrNull<Node3D>("RouteGeometry/TrailShoulderBed") is not null
                 && world.GetNodeOrNull<Node3D>("RouteGeometry/LINZTerrain") is not null,
-                "the production scene loads its narrow dirt ribbon, edge bed, and bundled DEM terrain");
+                "the production scene loads its narrow dirt ribbon and bundled DEM terrain");
+            var singletrack = world.GetNode<MeshInstance3D>("RouteGeometry/MountainBikeSingletrackSurface");
+            var trailShoulder = world.GetNode<MeshInstance3D>("RouteGeometry/TrailShoulderBed");
+            Assert(HasAcrossAndChainageUvs(singletrack) && UsesSurfaceProfile(singletrack, 2) && !trailShoulder.Visible
+                && world.GetNodeOrNull<TerrainLayer>("RouteGeometry/LINZTerrain") is not null,
+                "MTB tread uses the shared edge shader over terrain-integrated ground without a raised shoulder overlay");
             var vegetation = world.GetNodeOrNull<VegetationLayer>("RouteGeometry/RouteVegetation");
             Assert(vegetation is not null && vegetation.TreesLoaded > 0,
                 "the route loads bundled OSM-context vegetation without source-data folders");
@@ -514,6 +519,22 @@ public partial class MountainBikeRideScreenReviewTest : Node
     private static bool IsHeadless => RenderingServer.GetCurrentRenderingDriverName().Contains("headless", StringComparison.OrdinalIgnoreCase)
         || RenderingServer.GetCurrentRenderingDriverName().Contains("dummy", StringComparison.OrdinalIgnoreCase)
         || DisplayServer.GetName().Contains("headless", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasAcrossAndChainageUvs(MeshInstance3D surface)
+    {
+        if (surface.Mesh is null || surface.Mesh.GetSurfaceCount() == 0) return false;
+        var arrays = surface.Mesh.SurfaceGetArrays(0);
+        var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        return uvs.Length == vertices.Length && uvs.Length > 0
+            && uvs.Min(uv => uv.X) <= .001f && uvs.Max(uv => uv.X) >= .999f
+            && uvs.Max(uv => uv.Y) > uvs.Min(uv => uv.Y);
+    }
+
+    private static bool UsesSurfaceProfile(MeshInstance3D surface, int profile) =>
+        surface.MaterialOverride is ShaderMaterial material && material.Shader is { } shader
+        && shader.ResourcePath.EndsWith("ground.gdshader", StringComparison.Ordinal)
+        && material.GetShaderParameter("surface_profile").AsInt32() == profile;
 
     private static bool IsXcVisualReviewOnly => string.Equals(
         System.Environment.GetEnvironmentVariable("WODRA_REVIEW_XC_VISUAL_ONLY"), "1", StringComparison.Ordinal);

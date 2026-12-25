@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using NVector3 = System.Numerics.Vector3;
 
 /// <summary>Production RideScreen scenery for validated route integrations. All instances are decorative children of the loaded route.</summary>
 public sealed class RouteSceneryLayer
 {
     private enum SceneryProfile { Road, GravelTrail, MountainBike }
+    private enum GroundSurfaceProfile { Default, Asphalt, Trail }
 
     private const string Assets = "res://Assets/World/VisualStudy/";
     private const double ChunkLengthMeters = 200;
@@ -116,19 +116,24 @@ public sealed class RouteSceneryLayer
         {
             var name = item.Name.ToString();
             if (name is "RoadRibbon" or "SharpJoinRoadFill" || item.GetParent() is BackgroundStreetLayer)
-                item.MaterialOverride = SharedGround("asphalt_04", texelMetres, "727982", .87f);
+                item.MaterialOverride = SharedGround("asphalt_04", texelMetres, "727982", .87f,
+                    GroundSurfaceProfile.Asphalt, normalized);
             else if (name is "GravelTrailSurface" or "MountainBikeSingletrackSurface")
-                item.MaterialOverride = SharedGround("forest_ground_04", texelMetres, "e3d2b8", .80f);
-            else if (name == "TrailShoulderBed")
-                item.MaterialOverride = SharedGround("forest_ground_04", texelMetres, "d9c9b0", .78f);
+                item.MaterialOverride = SharedGround("forest_ground_04", texelMetres, "e3d2b8", .80f,
+                    GroundSurfaceProfile.Trail, normalized);
         }
     }
 
-    private static ShaderMaterial SharedGround(string tile, float scale, string tint, float strength)
+    private static ShaderMaterial SharedGround(string tile, float scale, string tint, float strength,
+        GroundSurfaceProfile profile, string quality)
     {
-        var key = $"{tile}:{scale:F1}:{tint}:{strength:F2}";
+        var key = $"{tile}:{scale:F1}:{tint}:{strength:F2}:{profile}:{quality}";
         if (!GroundMaterials.TryGetValue(key, out var material))
+        {
             GroundMaterials[key] = material = Ground(tile, scale, tint, strength);
+            material.SetShaderParameter("surface_profile", (int)profile);
+            material.SetShaderParameter("use_surface_detail_maps", quality != "low");
+        }
         return material;
     }
 
@@ -158,10 +163,11 @@ public sealed class RouteSceneryLayer
                     DressFootpath(item, concrete, verge);
                 else item.MaterialOverride = concrete;
             }
-            else if (item.Name == "TrailShoulderBed" || item.Name == "MountainBikeSingletrackSurface")
+            else if (item.Name == "TrailShoulderBed")
             {
-                item.MaterialOverride = item.Name == "TrailShoulderBed" ? Ground("forest_ground_04", 3.2f, "d9c9b0", .90f) : soil;
-                if (isMountainBike && item.Name == "TrailShoulderBed") item.Mesh = BuildTerrainFittedShoulder();
+                // The terrain corridor already supplies the surrounding ground. Drawing the
+                // ribbon laid above it makes a narrow painted strip beside every trail profile.
+                item.Visible = false;
             }
             else if (parent is BuildingLayer)
                 DressBuilding(item, windowGlass);
@@ -268,6 +274,7 @@ public sealed class RouteSceneryLayer
         mat.SetShaderParameter("metres", scale);
         mat.SetShaderParameter("tint", new Color(tint));
         mat.SetShaderParameter("detail_strength", strength);
+        mat.SetShaderParameter("use_surface_detail_maps", true);
         return mat;
     }
 
@@ -560,7 +567,7 @@ public sealed class RouteSceneryLayer
         foreach (var chunk in layers.SelectMany(layer => layer.GetChildren().OfType<MeshInstance3D>()))
         {
             var points = chunk.Mesh.GetFaces();
-            for (int i = 0; i < points.Length; i += 3)
+            for (var i = 0; i < points.Length; i += 3)
             {
                 var a = points[i]; var b = points[i + 1]; var c = points[i + 2];
                 var lo = Cell(a.Min(b).Min(c)); var hi = Cell(a.Max(b).Max(c));
@@ -579,8 +586,9 @@ public sealed class RouteSceneryLayer
     {
         if (!_ground.TryGetValue(Cell(p), out var triangles)) return null;
         float y = float.NegativeInfinity;
-        foreach (var (a, b, c) in triangles)
+        foreach (var triangle in triangles)
         {
+            var (a, b, c) = triangle;
             var u = b - a; var v = c - a; var q = p - a;
             float det = u.X * v.Z - u.Z * v.X;
             if (Math.Abs(det) < .00001f) continue;
@@ -608,46 +616,6 @@ public sealed class RouteSceneryLayer
     {
         "pine" or "canopy" => "pine", "cabbage" => "broadleaf", _ => kind
     };
-
-    private ArrayMesh BuildTerrainFittedShoulder()
-    {
-        const float treadWidth = TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters;
-        const float shoulderWidth = 2.45f;
-        var centers = _route.Samples.Select(sample => sample.Position).ToArray();
-        var tread = RoadRibbonMath.BuildQuads(centers, treadWidth);
-        var outer = RoadRibbonMath.BuildQuads(centers, shoulderWidth);
-        var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
-        for (int i = 0; i < Math.Min(tread.Count, outer.Count); i++)
-        {
-            AddSide(tread[i].StartLeft, tread[i].EndLeft, outer[i].StartLeft, outer[i].EndLeft);
-            AddSide(tread[i].StartRight, tread[i].EndRight, outer[i].StartRight, outer[i].EndRight);
-        }
-        return tool.Commit();
-
-        void AddSide(NVector3 innerA, NVector3 innerB, NVector3 outerA, NVector3 outerB)
-        {
-            const float surfaceLift = .012f;
-            var a = ProceduralRoad.ToGodot(innerA) + Vector3.Up * surfaceLift;
-            var b = ProceduralRoad.ToGodot(innerB) + Vector3.Up * surfaceLift;
-            var c0 = ProceduralRoad.ToGodot(outerA);
-            var d0 = ProceduralRoad.ToGodot(outerB);
-            var c = GroundPoint(c0) ?? c0;
-            var d = GroundPoint(d0) ?? d0;
-            c.Y += .004f; d.Y += .004f;
-            AddTriangle(a, b, c);
-            AddTriangle(c, b, d);
-        }
-
-        void AddTriangle(Vector3 a, Vector3 b, Vector3 c)
-        {
-            var normal = (b - a).Cross(c - a).Normalized();
-            if (normal.Y < 0) normal = -normal;
-            tool.SetNormal(normal); tool.AddVertex(a);
-            tool.SetNormal(normal); tool.AddVertex(b);
-            tool.SetNormal(normal); tool.AddVertex(c);
-        }
-    }
 
     private static Mesh CabbageTree()
     {

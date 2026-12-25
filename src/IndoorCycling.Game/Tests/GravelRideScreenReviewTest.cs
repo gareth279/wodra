@@ -112,7 +112,12 @@ public partial class GravelRideScreenReviewTest : Node
                 "production RideScreen loads the selected route with separate Trail environment and Gravel discipline");
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/GravelTrailSurface") is not null
                 && world.GetNodeOrNull<Node3D>("RouteGeometry/TrailShoulderBed") is not null,
-                "gravel centreline and shoulder surfaces render in the production world");
+                "gravel tread and its terrain surroundings load in the production world");
+            var gravelSurface = world.GetNode<MeshInstance3D>("RouteGeometry/GravelTrailSurface");
+            var trailShoulder = world.GetNode<MeshInstance3D>("RouteGeometry/TrailShoulderBed");
+            Assert(HasAcrossAndChainageUvs(gravelSurface) && UsesSurfaceProfile(gravelSurface, 2)
+                && !trailShoulder.Visible && world.GetNodeOrNull<TerrainLayer>("RouteGeometry/LINZTerrain") is not null,
+                "gravel tread uses the shared edge shader over terrain-integrated ground without a raised shoulder overlay");
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/LINZTerrain") is not null,
                 "bundled terrain loads without developer source-data folders");
             var vegetation = world.GetNodeOrNull<VegetationLayer>("RouteGeometry/RouteVegetation");
@@ -275,6 +280,22 @@ public partial class GravelRideScreenReviewTest : Node
     private static bool IsHeadless => RenderingServer.GetCurrentRenderingDriverName().Contains("headless", StringComparison.OrdinalIgnoreCase)
         || RenderingServer.GetCurrentRenderingDriverName().Contains("dummy", StringComparison.OrdinalIgnoreCase)
         || DisplayServer.GetName().Contains("headless", StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasAcrossAndChainageUvs(MeshInstance3D surface)
+    {
+        if (surface.Mesh is null || surface.Mesh.GetSurfaceCount() == 0) return false;
+        var arrays = surface.Mesh.SurfaceGetArrays(0);
+        var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        return uvs.Length == vertices.Length && uvs.Length > 0
+            && uvs.Min(uv => uv.X) <= .001f && uvs.Max(uv => uv.X) >= .999f
+            && uvs.Max(uv => uv.Y) > uvs.Min(uv => uv.Y);
+    }
+
+    private static bool UsesSurfaceProfile(MeshInstance3D surface, int profile) =>
+        surface.MaterialOverride is ShaderMaterial material && material.Shader is { } shader
+        && shader.ResourcePath.EndsWith("ground.gdshader", StringComparison.Ordinal)
+        && material.GetShaderParameter("surface_profile").AsInt32() == profile;
 
     private static void ShowRide(Control screen, HudController hud)
     {

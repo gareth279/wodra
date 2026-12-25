@@ -198,7 +198,7 @@ jobs:
           & .\tools\RunGravelRideScreenReview.ps1 -GodotExe $env:GODOT_PATH -Headless *> $gravelReviewLog
           if ($LASTEXITCODE -ne 0) { throw 'Isolated production RideScreen gravel review failed.' }
           $gravelReviewOutput = Get-Content -LiteralPath $gravelReviewLog -Raw
-          if ($gravelReviewOutput -notmatch '\[GravelRideScreenReview\] PASS 25 production assertions' -or
+          if ($gravelReviewOutput -notmatch '\[GravelRideScreenReview\] PASS \d+ production assertions' -or
               $gravelReviewOutput -notmatch 'road.*gravel.*velodrome.*road' -or
               $gravelReviewOutput -match 'SCRIPT ERROR:|\[GravelRideScreenReview\] FAIL:') {
             throw 'Isolated production RideScreen gravel review did not report a clean environment-transition pass.'

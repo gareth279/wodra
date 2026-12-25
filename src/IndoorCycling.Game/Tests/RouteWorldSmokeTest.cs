@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using Godot;
 
 /// <summary>Headless Godot smoke coverage for the real built-in and installed Dunedin world packages.</summary>
@@ -40,7 +41,10 @@ public partial class RouteWorldSmokeTest : Node
         AddChild(world);
         try
         {
-            world.AddChild(ProceduralRoad.BuildRibbon(visual, ProceduralRoad.WidthMeters, 0, WodraWorldStyle.Asphalt));
+            var road = ProceduralRoad.BuildRibbon(visual, ProceduralRoad.WidthMeters, 0, WodraWorldStyle.Asphalt);
+            if (!HasAcrossAndChainageUvs(road))
+                throw new InvalidOperationException($"Route {id} road ribbon has no across-surface and chainage UVs.");
+            world.AddChild(road);
             var rider = new CyclistVisual { Name = "SmokeCyclist" };
             rider.Build();
             world.AddChild(rider);
@@ -185,6 +189,17 @@ public partial class RouteWorldSmokeTest : Node
 
     private static bool Finite(Vector3 value) => float.IsFinite(value.X)
         && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+
+    private static bool HasAcrossAndChainageUvs(MeshInstance3D surface)
+    {
+        if (surface.Mesh is null || surface.Mesh.GetSurfaceCount() == 0) return false;
+        var arrays = surface.Mesh.SurfaceGetArrays(0);
+        var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+        return uvs.Length == vertices.Length && uvs.Length > 0
+            && uvs.Min(uv => uv.X) <= .001f && uvs.Max(uv => uv.X) >= .999f
+            && uvs.Max(uv => uv.Y) > uvs.Min(uv => uv.Y);
+    }
 
     private async System.Threading.Tasks.Task VerifyCameraVolumeCollision(VisualRoute route,
         ChaseCamera camera, Node3D world)
