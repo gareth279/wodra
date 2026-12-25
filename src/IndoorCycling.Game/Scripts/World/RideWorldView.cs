@@ -1625,7 +1625,7 @@ public partial class RideWorldView : Node3D
         if (RouteSceneryLayer.Supports(route))
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route,
-                GameBootstrap.Settings.GraphicsQuality);
+                GameBootstrap.Settings.GraphicsQuality, vegetationData: vegetationData);
             _productionSceneryLayer.Apply();
         }
         GameLogger.Log("visual_route_loaded", new
