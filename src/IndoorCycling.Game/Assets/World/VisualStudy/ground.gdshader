@@ -3,10 +3,14 @@ render_mode cull_disabled;
 uniform sampler2D base_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D arm_map : filter_linear_mipmap, repeat_enable;
+uniform sampler2D terrain_edge_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float metres = 3.2;
+uniform float terrain_edge_metres = 16.0;
 uniform float detail_strength = 0.7;
 uniform float normal_strength = 0.35;
+uniform float edge_blend_strength = 0.0;
+uniform vec3 terrain_edge_tint = vec3(1.0);
 uniform int surface_profile = 0;
 uniform bool use_surface_detail_maps = true;
 varying vec3 world;
@@ -35,6 +39,13 @@ void fragment() {
         float edge_amount = 1.0 - smoothstep(0.045 + edge_noise, 0.30 + edge_noise, distance_from_edge);
         float worn_center = 1.0 - smoothstep(0.055, 0.21, abs(UV.x - 0.5));
         surface *= 1.0 - edge_amount * 0.035 + worn_center * 0.025;
+        if (edge_blend_strength > 0.0) {
+            vec3 terrain_edge = vec3(0.42, 0.47, 0.31) * terrain_edge_tint;
+            if (use_surface_detail_maps)
+                terrain_edge = texture(terrain_edge_map, world.xz / terrain_edge_metres).rgb * terrain_edge_tint;
+            float transition = (1.0 - smoothstep(0.0, 0.32, distance_from_edge)) * edge_blend_strength;
+            surface = mix(surface, terrain_edge, transition);
+        }
     }
 
     ALBEDO = surface;

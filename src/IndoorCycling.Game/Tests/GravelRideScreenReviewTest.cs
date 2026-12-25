@@ -105,6 +105,8 @@ public partial class GravelRideScreenReviewTest : Node
                 "production Start Ride launches the route currently selected in the catalogue");
             ShowRide(screen, hud);
             await Settle(2);
+            Assert(Math.Abs(world.CurrentLateralOffsetMeters) <= .01f,
+                "gravel riding starts on the trail centreline inside the 2.8 m rideable surface");
 
             var geometry = world.RouteGeometry ?? throw new InvalidOperationException("Gravel route geometry did not load.");
             Assert(session.CurrentRoute?.Id == trail.Id && trail.Environment == RouteEnvironment.Trail
