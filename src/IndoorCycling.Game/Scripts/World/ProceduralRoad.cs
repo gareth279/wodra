@@ -31,7 +31,8 @@ public static class ProceduralRoad
             var quad = quads[i];
             var up = Vector3.Up * height;
             AddQuad(surface, ToGodot(quad.StartLeft) + up, ToGodot(quad.EndLeft) + up,
-                ToGodot(quad.StartRight) + up, ToGodot(quad.EndRight) + up, SegmentNormal(route, i));
+                ToGodot(quad.StartRight) + up, ToGodot(quad.EndRight) + up, SegmentNormal(route, i),
+                (float)route.Samples[i].DistanceMeters, (float)route.Samples[i + 1].DistanceMeters);
         }
         return CreateSurface("RoadRibbon", surface, colour);
     }
@@ -122,12 +123,18 @@ public static class ProceduralRoad
     private static void AddQuad(SurfaceTool surface, Vector3 aLeft, Vector3 bLeft,
         Vector3 aRight, Vector3 bRight, Vector3 normal)
     {
-        Vertex(surface, aLeft, normal);
-        Vertex(surface, bLeft, normal);
-        Vertex(surface, aRight, normal);
-        Vertex(surface, aRight, normal);
-        Vertex(surface, bLeft, normal);
-        Vertex(surface, bRight, normal);
+        AddQuad(surface, aLeft, bLeft, aRight, bRight, normal, 0, 0);
+    }
+
+    private static void AddQuad(SurfaceTool surface, Vector3 aLeft, Vector3 bLeft,
+        Vector3 aRight, Vector3 bRight, Vector3 normal, float distanceStart, float distanceEnd)
+    {
+        Vertex(surface, aLeft, normal, new Vector2(0, distanceStart));
+        Vertex(surface, bLeft, normal, new Vector2(0, distanceEnd));
+        Vertex(surface, aRight, normal, new Vector2(1, distanceStart));
+        Vertex(surface, aRight, normal, new Vector2(1, distanceStart));
+        Vertex(surface, bLeft, normal, new Vector2(0, distanceEnd));
+        Vertex(surface, bRight, normal, new Vector2(1, distanceEnd));
     }
 
     private static (VisualRouteSample Previous, VisualRouteSample Next) Neighbours(VisualRoute route, int index)
@@ -178,6 +185,12 @@ public static class ProceduralRoad
     {
         surface.SetNormal(normal);
         surface.AddVertex(position);
+    }
+
+    private static void Vertex(SurfaceTool surface, Vector3 position, Vector3 normal, Vector2 uv)
+    {
+        surface.SetUV(uv);
+        Vertex(surface, position, normal);
     }
 
     private static System.Numerics.Vector3 ToNumerics(Vector3 vector) => new(vector.X, vector.Y, vector.Z);

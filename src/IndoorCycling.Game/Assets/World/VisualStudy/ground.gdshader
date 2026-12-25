@@ -7,6 +7,8 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float metres = 3.2;
 uniform float detail_strength = 0.7;
 uniform float normal_strength = 0.35;
+uniform int surface_profile = 0;
+uniform bool use_surface_detail_maps = true;
 varying vec3 world;
 void vertex() {
     world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -15,12 +17,32 @@ void fragment() {
     vec2 uv = world.xz / metres;
     vec3 sample_color = texture(base_map, uv).rgb;
     float macro = texture(base_map, world.zx / (metres * 6.3)).g;
-    ALBEDO = tint.rgb * mix(vec3(0.32), sample_color, detail_strength) * (0.87 + macro * 0.45);
-    vec3 arm = texture(arm_map, uv).rgb;
-    ROUGHNESS = clamp(arm.g, 0.56, 1.0);
-    AO = mix(1.0, arm.r, 0.45);
-    // Original ribbons have no tangent UVs. Perturb their existing view-space normal
-    // in the same horizontal world axes used to sample the tile.
-    vec2 bump = texture(normal_map, uv).rg * 2.0 - 1.0;
-    NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(bump.x,0.0,-bump.y) * normal_strength);
+    vec3 surface = tint.rgb * mix(vec3(0.32), sample_color, detail_strength) * (0.87 + macro * 0.45);
+    ROUGHNESS = 0.92;
+    AO = 1.0;
+
+    // Trail width remains fixed in the mesh. A low amplitude world and chainage
+    // signal varies only the shaded transition, so the rideable corridor is untouched.
+    if (surface_profile == 1) {
+        float left_track = 1.0 - smoothstep(0.012, 0.040, abs(UV.x - 0.43));
+        float right_track = 1.0 - smoothstep(0.012, 0.040, abs(UV.x - 0.57));
+        float wheel_wear = max(left_track, right_track);
+        surface *= 1.0 - wheel_wear * 0.035;
+    } else if (surface_profile == 2) {
+        float edge_noise = (macro - 0.5) * 0.10
+            + sin(UV.y * 0.29 + sin(UV.y * 0.073) * 1.6) * 0.02;
+        float distance_from_edge = min(UV.x, 1.0 - UV.x) * 2.0;
+        float edge_amount = 1.0 - smoothstep(0.045 + edge_noise, 0.30 + edge_noise, distance_from_edge);
+        float worn_center = 1.0 - smoothstep(0.055, 0.21, abs(UV.x - 0.5));
+        surface *= 1.0 - edge_amount * 0.035 + worn_center * 0.025;
+    }
+
+    ALBEDO = surface;
+    if (use_surface_detail_maps) {
+        vec3 arm = texture(arm_map, uv).rgb;
+        ROUGHNESS = clamp(arm.g, 0.56, 1.0);
+        AO = mix(1.0, arm.r, 0.45);
+        vec2 bump = texture(normal_map, uv).rg * 2.0 - 1.0;
+        NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(bump.x, 0.0, -bump.y) * normal_strength);
+    }
 }

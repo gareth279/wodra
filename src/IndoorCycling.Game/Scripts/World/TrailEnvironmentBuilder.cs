@@ -39,11 +39,16 @@ public static class TrailEnvironmentBuilder
         var centers = route.Samples.Select(sample => sample.Position + NVector3.UnitY * (float)RollerLift(sample.DistanceMeters)).ToArray();
         var quads = RoadRibbonMath.BuildQuads(centers, width);
         var surface = new SurfaceTool(); surface.Begin(Mesh.PrimitiveType.Triangles);
-        foreach (var quad in quads)
+        for (var i = 0; i < quads.Count; i++)
         {
+            var quad = quads[i];
             var up = NVector3.UnitY * height;
-            Add(quad.StartLeft + up, quad.EndLeft + up, quad.StartRight + up);
-            Add(quad.StartRight + up, quad.EndLeft + up, quad.EndRight + up);
+            var distanceStart = (float)route.Samples[i].DistanceMeters;
+            var distanceEnd = (float)route.Samples[i + 1].DistanceMeters;
+            Add(quad.StartLeft + up, quad.EndLeft + up, quad.StartRight + up,
+                new Vector2(0, distanceStart), new Vector2(0, distanceEnd), new Vector2(1, distanceStart));
+            Add(quad.StartRight + up, quad.EndLeft + up, quad.EndRight + up,
+                new Vector2(1, distanceStart), new Vector2(0, distanceEnd), new Vector2(1, distanceEnd));
         }
         var mesh = surface.Commit();
         return new MeshInstance3D { Name = "MountainBikeSingletrackSurface", Mesh = mesh, MaterialOverride = Material(color) };
@@ -62,15 +67,18 @@ public static class TrailEnvironmentBuilder
             }
             return 0;
         }
-        void Add(NVector3 a, NVector3 b, NVector3 c)
+        void Add(NVector3 a, NVector3 b, NVector3 c, Vector2 uvA, Vector2 uvB, Vector2 uvC)
         {
             var normal = NVector3.Normalize(NVector3.Cross(b - a, c - a));
             if (normal.Y < 0) normal = -normal;
             surface.SetNormal(new Godot.Vector3(normal.X, normal.Y, normal.Z));
+            surface.SetUV(uvA);
             surface.AddVertex(new Godot.Vector3(a.X, a.Y, a.Z));
             surface.SetNormal(new Godot.Vector3(normal.X, normal.Y, normal.Z));
+            surface.SetUV(uvB);
             surface.AddVertex(new Godot.Vector3(b.X, b.Y, b.Z));
             surface.SetNormal(new Godot.Vector3(normal.X, normal.Y, normal.Z));
+            surface.SetUV(uvC);
             surface.AddVertex(new Godot.Vector3(c.X, c.Y, c.Z));
         }
     }
