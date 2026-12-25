@@ -579,7 +579,7 @@ public partial class RideWorldView : Node3D
             GameBootstrap.Settings.Steering.DeadZoneDegrees,
             SteeringWidthForRoute(_loadedRoute?.Capabilities, _session.CurrentRideState.DistanceMeters),
             freshSterzoSample && sterzoTimestamp > _keyboardControllerSampleBaseline,
-            _loadedRoute?.Capabilities.DefaultLateralOffsetMeters ?? SteeringLateralController.NormalLineMeters);
+            _loadedRoute?.ResolvedDefaultLateralOffsetMeters ?? SteeringLateralController.NormalLineMeters);
         _steeringDiagnosticElapsed += delta;
         if (_steeringDiagnosticElapsed >= 1)
         {
@@ -781,7 +781,7 @@ public partial class RideWorldView : Node3D
         GameBootstrap.Settings.Save();
         _productionSceneryLayer?.SetQuality(GameBootstrap.Settings.GraphicsQuality);
         if (_routeRoot is not null)
-            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality, _loadedRoute);
         _vegetationLayer?.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
             _session?.CurrentRideState.DistanceMeters ?? 0);
         if (GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
@@ -1300,8 +1300,7 @@ public partial class RideWorldView : Node3D
     {
         ResetWorldPresentation();
         _automaticTrailCompletionRequested = false;
-        _steering.Reset(route.Capabilities.DefaultLateralOffsetMeters ??
-            (route.Capabilities.MaximumLateralOffsetMeters is null ? SteeringLateralController.NormalLineMeters : 0));
+        _steering.Reset(route.ResolvedDefaultLateralOffsetMeters);
         _trailCourseLayer = null;
         _productionSceneryLayer = null;
         if (_collectibleLayer is not null)
@@ -1621,7 +1620,7 @@ public partial class RideWorldView : Node3D
                 Mesh = new PlaneMesh { Size = new Vector2(maxX - minX + 400, maxZ - minZ + 400) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.22f, 0.36f, 0.18f), Roughness = 1 }
             });
-        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality, route);
         if (RouteSceneryLayer.Supports(route))
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route,

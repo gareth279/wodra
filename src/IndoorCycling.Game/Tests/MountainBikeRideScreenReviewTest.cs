@@ -184,9 +184,10 @@ public partial class MountainBikeRideScreenReviewTest : Node
                 "the production MTB scene instantiates no ambient traffic, urban road scenery, or unsupported collectibles");
             Assert(world.LocalAiRiderCount == 0 && world.PacerRiderState is null,
                 "the production MTB ride has no local AI riders or pacers on the narrow path");
-            Assert(player.GlobalPosition.IsFinite() && camera.GlobalPosition.IsFinite()
+            Assert(Math.Abs(world.CurrentLateralOffsetMeters) <= .01f
+                && player.GlobalPosition.IsFinite() && camera.GlobalPosition.IsFinite()
                 && Math.Abs(player.GlobalPosition.Y - geometry.GetPoseAtDistance(session.CurrentRideState.DistanceMeters).Position.Y) < 1.5f,
-                "the rider begins aligned to the route centreline and terrain elevation");
+                "the rider begins at the MTB centreline inside the trail and aligned to terrain elevation");
 
             if (!IsHeadless)
             {

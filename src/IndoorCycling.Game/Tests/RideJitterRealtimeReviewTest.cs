@@ -24,6 +24,7 @@ public partial class RideJitterRealtimeReviewTest : Node
     private string _graphicsQuality = "medium";
     private string _routeId = "dunedin-one-way-oval-gardens";
     private string _cameraView = nameof(RiderCameraView.RearThreeQuarter);
+    private double _routeLengthMeters;
     private double _requestedStartDistanceMeters;
     private double _captureDistanceMeters;
     private string _phase = "setup";
@@ -37,6 +38,7 @@ public partial class RideJitterRealtimeReviewTest : Node
 
     public override async void _Ready()
     {
+        ProcessMode = ProcessModeEnum.Always;
         try
         {
             var sceneSetupStarted = Time.GetTicksUsec();
@@ -82,6 +84,22 @@ public partial class RideJitterRealtimeReviewTest : Node
             var startDistanceMeters = startDistanceArg is null ? 280d
                 : double.Parse(startDistanceArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
             _requestedStartDistanceMeters = startDistanceMeters;
+            var pilotCapturesArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-pilot-captures=", StringComparison.Ordinal));
+            var pilotCaptures = pilotCapturesArg is null ? Array.Empty<(string Name, double DistanceMeters)>()
+                : pilotCapturesArg.Split('=', 2)[1].Split(';', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(value =>
+                    {
+                        var fields = value.Split(':', 2);
+                        if (fields.Length != 2 || string.IsNullOrWhiteSpace(fields[0]))
+                            throw new ArgumentException($"Invalid pilot capture '{value}'. Expected name:distanceMeters.");
+                        var distance = double.Parse(fields[1], CultureInfo.InvariantCulture);
+                        if (!double.IsFinite(distance) || distance < 0)
+                            throw new ArgumentOutOfRangeException(nameof(pilotCapturesArg), value,
+                                "Pilot capture distance must be a finite non-negative route chainage.");
+                        return (fields[0], distance);
+                    }).ToArray();
+            if (pilotCaptures.Length > 0 && !args.Contains("--graphics-v2-pilot-capture-only", StringComparer.Ordinal))
+                throw new ArgumentException("A pilot capture list requires --graphics-v2-pilot-capture-only.");
             var clipFramesArg = args.FirstOrDefault(arg => arg.StartsWith("--graphics-v2-clip-frames=", StringComparison.Ordinal));
             var clipFrameCount = clipFramesArg is null ? 90
                 : int.Parse(clipFramesArg.Split('=', 2)[1], CultureInfo.InvariantCulture);
@@ -122,6 +140,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             _world.AiRiderMaximumCount = requestedRiderCount - 1;
             var selectedRoute = RouteCatalog.GetById(_routeId)
                 ?? throw new InvalidOperationException($"Unknown graphics review route: {_routeId}.");
+            _routeLengthMeters = selectedRoute.DistanceMeters;
             _sceneSetupMs = (Time.GetTicksUsec() - sceneSetupStarted) / 1000d;
             var routeLoadStarted = Time.GetTicksUsec();
             if (!await _session.StartTrainerSessionAsync(selectedRoute))
@@ -142,6 +161,16 @@ public partial class RideJitterRealtimeReviewTest : Node
             hud.SetRecordingState(false, false);
             _world.SelectCameraInspectionView(requestedCameraView);
             hud.SetStatus(string.Empty);
+            if (pilotCaptures.Length > 0)
+            {
+                await CaptureVegetationPilotLocations(output, pilotCaptures, requestedCameraView);
+                WriteMetadata(output, screen, mainWindow, requestedRiderCount, _graphicsProfile);
+                GD.Print($"[VegetationPilotCapture] PASS route={_routeId} locations={pilotCaptures.Length} " +
+                    $"quality={graphicsQuality} renderer={RenderingServer.GetCurrentRenderingMethod()} " +
+                    $"driver={RenderingServer.GetCurrentRenderingDriverName()} output={output}");
+                await ShutdownAndQuit(0);
+                return;
+            }
             var targetDistance = startDistanceMeters + 80;
             var warmupStarted = Time.GetTicksUsec();
             while (_warmupFrames < 3600 &&
@@ -560,6 +589,59 @@ public partial class RideJitterRealtimeReviewTest : Node
         }
         File.WriteAllText(Path.Combine(dir,"timing.csv"),timing.ToString());
     }
+
+    private async Task CaptureVegetationPilotLocations(string output,
+        IReadOnlyList<(string Name, double DistanceMeters)> locations, RiderCameraView cameraView)
+    {
+        if (_session is null || _world is null || _hud is null)
+            throw new InvalidOperationException("The pilot capture requires a loaded production RideScreen.");
+        var viewport = _rideScreen!.GetViewport();
+        var tree = GetTree();
+        var manifest = new StringBuilder("route,location,requested_distance_m,capture_distance_m,camera,quality,renderer,driver,gpu,rider_camera_image,hud_free_image\n");
+        foreach (var location in locations)
+        {
+            if (location.DistanceMeters > _routeLengthMeters + .001)
+                throw new ArgumentOutOfRangeException(nameof(locations), location,
+                    $"Capture location exceeds route length {_routeLengthMeters:F2} m.");
+            _hud.Hide();
+            _hud.SetStatus(string.Empty);
+            _session.JumpToRouteDistance(location.DistanceMeters.ToString("F2", CultureInfo.InvariantCulture));
+            _session.ConfirmDebugDistanceJump();
+            await Settle(3);
+            _world.SelectCameraInspectionView(cameraView);
+            await Settle(3);
+            var captureDistance = _session.CurrentRideState.DistanceMeters;
+            var safeName = string.Concat(location.Name.Select(character =>
+                char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : '-')).Trim('-');
+            var riderPath = Path.Combine(output, $"{safeName}-rider-camera.png");
+            var sceneryPath = Path.Combine(output, $"{safeName}-hud-free.png");
+            tree.Paused = true;
+            try
+            {
+                _hud.Show();
+                await Settle(2);
+                CaptureViewport(viewport, riderPath);
+                _hud.Hide();
+                await Settle(2);
+                CaptureViewport(viewport, sceneryPath);
+            }
+            finally
+            {
+                _hud.Show();
+                tree.Paused = false;
+            }
+            manifest.Append(_routeId).Append(',').Append(safeName).Append(',')
+                .Append(F(location.DistanceMeters)).Append(',').Append(F(captureDistance)).Append(',')
+                .Append(cameraView).Append(',').Append(_graphicsQuality).Append(',')
+                .Append(RenderingServer.GetCurrentRenderingMethod()).Append(',')
+                .Append(RenderingServer.GetCurrentRenderingDriverName()).Append(',')
+                .Append(Csv(RenderingServer.GetVideoAdapterName())).Append(',')
+                .Append(Csv(riderPath)).Append(',').Append(Csv(sceneryPath)).AppendLine();
+        }
+        File.WriteAllText(Path.Combine(output, "vegetation-pilot-captures.csv"), manifest.ToString(), new UTF8Encoding(false));
+    }
+
+    private static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
 
     private async Task CaptureMotionFrames(Viewport viewport, string output, int frameCount)
     {
