@@ -47,11 +47,15 @@ try {
     & $godot --headless --editor --path $project --import --quit
     if ($LASTEXITCODE -ne 0) { throw "Godot project import failed (exit $LASTEXITCODE); production scene was not started." }
 
-    $sceneArgs = @('--path', $project, '--scene', $ScenePath)
+    $reviewLog = Join-Path $reviewRoot 'gravel-review.log'
+    $sceneArgs = @('--path', $project, '--scene', $ScenePath, '--log-file', $reviewLog)
     if ($Headless) { $sceneArgs = @('--headless') + $sceneArgs }
     if ($ForceWindowsDisplay) { $sceneArgs = @('--display-driver', 'windows', '--rendering-driver', 'opengl3') + $sceneArgs }
     & $godot @sceneArgs
-    if ($LASTEXITCODE -ne 0) { throw "Gravel production-scene review failed (exit $LASTEXITCODE); artifacts: $env:WODRA_REVIEW_OUTPUT" }
+    if ($LASTEXITCODE -ne 0) {
+        if (Test-Path -LiteralPath $reviewLog) { Get-Content -LiteralPath $reviewLog -Tail 180 | Write-Output }
+        throw "Gravel production-scene review failed (exit $LASTEXITCODE); log: $reviewLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
+    }
     Write-Host "Gravel review artifacts: $env:WODRA_REVIEW_OUTPUT"
     Write-Host "Disposable user data: $reviewRoot"
 }
