@@ -17,6 +17,7 @@ public partial class RouteWorldSmokeTest : Node
             };
             foreach (var id in ids) await BuildRoute(id);
             GD.Print("[RouteWorldSmoke] PASS: all four route meshes constructed and released.");
+            await VerifyPlayableRouteVegetationCorridors();
             GetTree().Quit(0);
         }
         catch (Exception exception)
@@ -24,6 +25,105 @@ public partial class RouteWorldSmokeTest : Node
             GD.PushError($"[RouteWorldSmoke] FAIL: {exception}");
             GetTree().Quit(1);
         }
+    }
+
+    private async System.Threading.Tasks.Task VerifyPlayableRouteVegetationCorridors()
+    {
+        var ids = new[]
+        {
+            "dunedin-one-way-oval-gardens", "dunedin-rolling-loop",
+            "dunedin-signal-hill-climbing-loop", "dunedin-south-coastal-loop",
+            "otago-central-rail-trail-clyde-alexandra", "pine-hill-test",
+            "signal-hill-big-easy-mtb", "wodra-velodrome-250", "wodra-xc-skills-loop"
+        };
+        var assembly = typeof(RouteCatalog).Assembly;
+        var audited = 0;
+        foreach (var id in ids)
+        {
+            var route = RouteCatalog.GetById(id)
+                ?? throw new InvalidOperationException($"Playable route {id} is not installed.");
+            var resource = $"Wodra.GameData.Routes.{id}.";
+            var vegetationResource = resource + "vegetation.json";
+            if (!RoutePackageFiles.Exists(assembly, vegetationResource, id))
+            {
+                GD.Print($"[VegetationCorridorAudit] route={id} no vegetation sidecar; no vegetation placements.");
+                continue;
+            }
+
+            var visual = new VisualRoute(route);
+            var world = new Node3D { Name = $"VegetationAudit_{id}" };
+            AddChild(world);
+            try
+            {
+                var routeIndex = new BackgroundStreetGeometry.RouteSegmentSpatialIndex(visual.Samples);
+                var streets = RouteBackgroundStreetDataLoader.TryLoadEmbedded(assembly,
+                    resource + "streets.json", id);
+                var backgroundRoads = streets is null
+                    ? Array.Empty<TerrainRoadCorridor>()
+                    : BackgroundStreetGeometry.BuildTerrainCorridors(visual, streets, routeIndex);
+                var terrain = new TerrainLayer { Name = "AuditTerrain" };
+                if (terrain.Configure(visual, resource + "terrain.json", id, backgroundRoads, route.Discipline))
+                {
+                    world.AddChild(terrain);
+                    terrain.UpdateForRideDistance(0);
+                }
+
+                var data = RouteVegetationDataLoader.LoadEmbedded(assembly, vegetationResource, id);
+                var vegetation = new VegetationLayer { Name = "AuditVegetation" };
+                world.AddChild(vegetation);
+                vegetation.Configure(visual, route, data, backgroundRoads);
+                vegetation.SetGraphicsQuality("medium", 0);
+
+                var corridor = VegetationEnvironmentClassifier.CreateRideableCorridor(visual, route);
+                var minimumClearance = double.PositiveInfinity;
+                if (corridor is not null)
+                {
+                    foreach (var tree in vegetation.TreePlacements)
+                    {
+                        var radius = tree.CanopyRadiusMeters;
+                        var clearance = corridor.MeasurePolygon([
+                            new System.Numerics.Vector2(tree.Position.X - radius, tree.Position.Z - radius),
+                            new System.Numerics.Vector2(tree.Position.X - radius, tree.Position.Z + radius),
+                            new System.Numerics.Vector2(tree.Position.X + radius, tree.Position.Z + radius),
+                            new System.Numerics.Vector2(tree.Position.X + radius, tree.Position.Z - radius)
+                        ]);
+                        minimumClearance = Math.Min(minimumClearance, clearance.ClearanceMeters);
+                        if (clearance.Intersects || clearance.ClearanceMeters < RoadCorridorGeometry.RoadsideClearanceMeters)
+                            throw new InvalidOperationException($"Route {id} tree canopy entered the rideable corridor: " +
+                                $"kind={tree.Kind} position={tree.Position} clearance={clearance.ClearanceMeters:F2} m.");
+                    }
+                }
+
+                var occupiedTrees = vegetation.TreePlacements.Where(tree => !tree.GeneratedFromArea)
+                    .Select(tree => tree.Position).ToArray();
+                var terrainSampler = vegetation.TerrainSampler
+                    ?? throw new InvalidOperationException($"Route {id} has no vegetation terrain sampler.");
+                var regenerated = VegetationAreaTreeGenerator.Generate(visual, route, data.Areas,
+                    occupiedTrees, corridor, terrainSampler);
+                var runtimeGenerated = vegetation.TreePlacements.Where(tree => tree.GeneratedFromArea).ToArray();
+                if (regenerated.Trees.Count != vegetation.GeneratedAreaTrees
+                    || regenerated.Trees.Count != runtimeGenerated.Length
+                    || regenerated.Trees.Where((tree, index) => tree.Seed != runtimeGenerated[index].Seed
+                        || tree.Position != runtimeGenerated[index].Position).Any())
+                    throw new InvalidOperationException($"Route {id} vegetation placement is not deterministic across repeated generation.");
+
+                audited++;
+                GD.Print($"[VegetationCorridorAudit] PASS route={id} environment={route.Environment} " +
+                    $"sourceTrees={data.Trees.Count} mappedTrees={vegetation.MappedTreesLoaded} " +
+                    $"areaTrees={vegetation.GeneratedAreaTrees} clusters={vegetation.GeneratedTreeClusters} " +
+                    $"placements={vegetation.TreePlacements.Count} minimumCanopyClearance=" +
+                    $"{(double.IsFinite(minimumClearance) ? $"{minimumClearance:F2}m" : "n/a")} deterministic=true");
+                await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            }
+            finally
+            {
+                RemoveChild(world);
+                world.Free();
+            }
+        }
+
+        if (audited == 0) throw new InvalidOperationException("No playable route vegetation sidecars were audited.");
+        GD.Print($"[VegetationCorridorAudit] PASS: {audited} playable route vegetation sidecars passed corridor and deterministic-generation checks.");
     }
 
     private async System.Threading.Tasks.Task BuildRoute(string id)
@@ -70,6 +170,36 @@ public partial class RouteWorldSmokeTest : Node
             var vegetationLayer = new VegetationLayer { Name = "SmokeVegetation" };
             world.AddChild(vegetationLayer);
             vegetationLayer.Configure(visual, route, vegetationData, roadCorridors);
+            if (vegetationLayer.TreePlacements.Count != vegetationLayer.TreesLoaded)
+                throw new InvalidOperationException($"Route {id} vegetation placement diagnostics do not match rendered trees.");
+            var rideableCorridor = VegetationEnvironmentClassifier.CreateRideableCorridor(visual, route);
+            if (rideableCorridor is not null)
+            {
+                foreach (var tree in vegetationLayer.TreePlacements)
+                {
+                    var radius = tree.CanopyRadiusMeters;
+                    var clearance = rideableCorridor.MeasurePolygon([
+                        new System.Numerics.Vector2(tree.Position.X - radius, tree.Position.Z - radius),
+                        new System.Numerics.Vector2(tree.Position.X - radius, tree.Position.Z + radius),
+                        new System.Numerics.Vector2(tree.Position.X + radius, tree.Position.Z + radius),
+                        new System.Numerics.Vector2(tree.Position.X + radius, tree.Position.Z - radius)
+                    ]);
+                    if (clearance.Intersects || clearance.ClearanceMeters < RoadCorridorGeometry.RoadsideClearanceMeters)
+                        throw new InvalidOperationException($"Route {id} tree canopy entered the rideable corridor: " +
+                            $"kind={tree.Kind} position={tree.Position} clearance={clearance.ClearanceMeters:F2} m.");
+                }
+            }
+            var occupiedTrees = vegetationLayer.TreePlacements.Where(tree => !tree.GeneratedFromArea)
+                .Select(tree => tree.Position).ToArray();
+            var generatedAgain = VegetationAreaTreeGenerator.Generate(visual, route, vegetationData.Areas,
+                occupiedTrees, rideableCorridor, vegetationLayer.TerrainSampler
+                    ?? throw new InvalidOperationException($"Route {id} has no vegetation terrain sampler."));
+            var runtimeAreaTrees = vegetationLayer.TreePlacements.Where(item => item.GeneratedFromArea).ToArray();
+            if (generatedAgain.Trees.Count != vegetationLayer.GeneratedAreaTrees
+                || generatedAgain.Trees.Count != runtimeAreaTrees.Length
+                || generatedAgain.Trees.Where((tree, index) => tree.Seed != runtimeAreaTrees[index].Seed
+                    || tree.Position != runtimeAreaTrees[index].Position).Any())
+                throw new InvalidOperationException($"Route {id} vegetation placement is not deterministic across repeated generation.");
             var camera = new ChaseCamera { Name = "SmokeCamera" };
             world.AddChild(camera);
             await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
@@ -146,7 +276,10 @@ public partial class RouteWorldSmokeTest : Node
                 $"streetTriangles={streetLayer.TriangleCount} streetMs={streetLayer.BuildMilliseconds} " +
                 $"terrainChunks={terrainLayer.TerrainChunksLoaded} terrainTriangles={terrainLayer.TerrainTriangleCount} " +
                 $"terrainRefinedCells={terrainLayer.RoadRefinedCellCount} vegetationAreas={vegetationLayer.VegetationAreaCount} " +
-                $"trees={vegetationLayer.TreesLoaded} suppressedRoadOverlays={vegetationLayer.RoadOverlapSuppressedAreaCount} " +
+                $"trees={vegetationLayer.TreesLoaded} mappedTrees={vegetationLayer.MappedTreesLoaded} " +
+                $"areaTrees={vegetationLayer.GeneratedAreaTrees} treeClusters={vegetationLayer.GeneratedTreeClusters} " +
+                $"visibleTreeInstances={vegetationLayer.VisibleTreeInstanceCount} " +
+                $"suppressedRoadOverlays={vegetationLayer.RoadOverlapSuppressedAreaCount} " +
                 $"vegetationMeshes={vegetationLayer.AreaMeshInstanceCount} vegetationMs={vegetationLayer.BuildMilliseconds:F1} " +
                 $"worldBuildMs={timer.Elapsed.TotalMilliseconds:F1} views=road,rider,buildings,streets,terrain,vegetation,camera");
         }
