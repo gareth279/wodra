@@ -13,11 +13,18 @@ public partial class VegetationLayer : Node3D
     private sealed record VisibleChunk(int Index, double CenterDistanceMeters, List<Node3D> Nodes);
     private readonly List<VisibleChunk> _chunks = [];
     private readonly List<MultiMeshInstance3D> _treeBatches = [];
+    private readonly List<MultiMeshInstance3D> _mediumTreeBatches = [];
+    private readonly List<MultiMeshInstance3D> _distantTreeBatches = [];
     private double _routeLengthMeters;
     private double _visibleDistanceMeters = VisibleDistanceMeters;
     private float _treeDensityShare = 1;
+    private float _nearTreeDistanceMeters = 64;
+    private float _mediumTreeDistanceMeters = 128;
+    private float _farTreeDistanceMeters = 210;
     private bool _wrapsAtRouteEnd;
     private double _lastDebugReportedDistanceMeters = double.NegativeInfinity;
+    private int _currentVisibleTreeInstances;
+    private int _currentVisibleTreeTriangles;
 
     public int VegetationAreaCount { get; private set; }
     public int TreesLoaded { get; private set; }
@@ -39,13 +46,9 @@ public partial class VegetationLayer : Node3D
     public IReadOnlyList<long> RoadOverlapSuppressedAreaIds => _roadOverlapSuppressedAreaIds;
     public VegetationTerrainSampler? TerrainSampler { get; private set; }
     public int CreatedSceneNodeCount => _chunks.Sum(item => item.Nodes.Count) + 1;
-    public int VisibleTreeInstanceCount => _chunks.Where(chunk => chunk.Nodes.Any(node => node.Visible))
-        .SelectMany(chunk => chunk.Nodes.OfType<MultiMeshInstance3D>())
-        .Sum(CountVisibleInstances);
+    public int VisibleTreeInstanceCount => _currentVisibleTreeInstances;
     public IReadOnlyList<VegetationTreePlacement> TreePlacements { get; private set; } = [];
-    public int VisibleTreeTriangleEstimate => _chunks.Where(chunk => chunk.Nodes.Any(node => node.Visible))
-        .SelectMany(chunk => chunk.Nodes.OfType<MultiMeshInstance3D>())
-        .Sum(batch => CountVisibleInstances(batch) * (batch.Multimesh.Mesh?.GetFaces().Length / 3 ?? 0));
+    public int VisibleTreeTriangleEstimate => _currentVisibleTreeTriangles;
     public double BuildMilliseconds { get; private set; }
     private readonly List<long> _roadOverlapSuppressedAreaIds = [];
 
@@ -230,22 +233,73 @@ public partial class VegetationLayer : Node3D
             var chunkOrigin = ToGodot(chunkPose.Position);
             var transforms = selected.Select(item =>
             {
-                var width = Math.Max(item.CanopyRadiusMeters * 2,
-                    item.HeightMeters * (item.Kind == "conifer" ? .86f : 1.10f));
+                // CanopyRadiusMeters is both the authored clearance envelope and
+                // the rendered footprint. Scaling by height here made tall trees
+                // wider than the corridor audit and the source data allowed.
+                var width = item.CanopyRadiusMeters * 2;
                 var yaw = (float)((item.Seed & 0xFFFFFFUL) / 16777216d * Mathf.Tau);
+                var depth = width * (.86f + ((item.Seed >> 24) & 0xFF) / 255f * .14f);
                 var basis = new Basis(Vector3.Up, yaw)
-                    .ScaledLocal(new Vector3(width, item.HeightMeters, width));
+                    .ScaledLocal(new Vector3(width, item.HeightMeters, depth));
                 return new Transform3D(basis, item.Position - chunkOrigin);
             }).ToArray();
             var colors = selected.Select(item => VegetationMeshLibrary.InstanceColor(type, item.Seed)).ToArray();
-            var node = CreateMultiMesh(type == "conifer" ? "ConiferTrees" : "BroadleafTrees",
-                VegetationMeshLibrary.Get(type), null, transforms, colors);
-            node.Position = chunkOrigin;
-            AddChild(node);
-            _treeBatches.Add(node);
-            MultiMeshCount++;
-            chunkNodes[group.Key] = chunkNodes.GetValueOrDefault(group.Key, []);
-            chunkNodes[group.Key].Add(node);
+            var baseName = type == "conifer" ? "ConiferTrees" : "BroadleafTrees";
+            foreach (var variantGroup in selected.GroupBy(item =>
+                VegetationMeshLibrary.NearTreeVariantIndex(type, item.Seed)).OrderBy(item => item.Key))
+            {
+                var variantTrees = variantGroup.ToArray();
+                var nearMesh = VegetationMeshLibrary.GetNearTree(type, variantGroup.Key);
+                var sourceSize = nearMesh.GetAabb().Size;
+                var nearTransforms = variantTrees.Select(item =>
+                {
+                    var width = item.CanopyRadiusMeters * 2;
+                    var depth = width * (.86f + ((item.Seed >> 24) & 0xFF) / 255f * .14f);
+                    var yaw = (float)((item.Seed & 0xFFFFFFUL) / 16777216d * Mathf.Tau);
+                    var scale = new Vector3(width / Math.Max(.01f, sourceSize.X),
+                        item.HeightMeters / Math.Max(.01f, sourceSize.Y), depth / Math.Max(.01f, sourceSize.Z));
+                    return new Transform3D(new Basis(Vector3.Up, yaw).ScaledLocal(scale), item.Position - chunkOrigin);
+                }).ToArray();
+                // The imported CC0 tree meshes carry authored bark and leaf
+                // materials. Keep their albedo intact; the procedural LODs still
+                // use per-instance colour variation below.
+                var node = CreateMultiMesh($"{baseName}Near{variantGroup.Key + 1}", nearMesh, null,
+                    nearTransforms);
+                node.Position = chunkOrigin;
+                node.VisibilityRangeEnd = _nearTreeDistanceMeters;
+                node.VisibilityRangeEndMargin = 10;
+                node.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                AddChild(node);
+                _treeBatches.Add(node);
+                MultiMeshCount++;
+                AddNode(chunkNodes, group.Key, node);
+            }
+
+            var medium = CreateMultiMesh(baseName + "Medium",
+                VegetationMeshLibrary.Get(type, VegetationDetailTier.Medium), null, transforms, colors);
+            medium.Position = chunkOrigin;
+            medium.VisibilityRangeBegin = Math.Max(0, _nearTreeDistanceMeters - 12);
+            medium.VisibilityRangeBeginMargin = 12;
+            medium.VisibilityRangeEnd = _mediumTreeDistanceMeters;
+            medium.VisibilityRangeEndMargin = 16;
+            medium.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+            medium.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            AddChild(medium);
+            _mediumTreeBatches.Add(medium);
+            AddNode(chunkNodes, group.Key, medium);
+
+            var distant = CreateMultiMesh(baseName + "Far",
+                VegetationMeshLibrary.Get(type, VegetationDetailTier.Far), null, transforms, colors);
+            distant.Position = chunkOrigin;
+            distant.VisibilityRangeBegin = Math.Max(0, _mediumTreeDistanceMeters - 16);
+            distant.VisibilityRangeBeginMargin = 16;
+            distant.VisibilityRangeEnd = _farTreeDistanceMeters;
+            distant.VisibilityRangeEndMargin = 24;
+            distant.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+            distant.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            AddChild(distant);
+            _distantTreeBatches.Add(distant);
+            AddNode(chunkNodes, group.Key, distant);
             chunkCenters[group.Key] = CenterDistance(group.Key);
         }
         foreach (var pair in chunkNodes.OrderBy(item => item.Key))
@@ -280,6 +334,7 @@ public partial class VegetationLayer : Node3D
             ? ((rideDistanceMeters % _routeLengthMeters) + _routeLengthMeters) % _routeLengthMeters
             : Math.Clamp(rideDistanceMeters, 0, _routeLengthMeters);
         var visible = 0;
+        _currentVisibleTreeInstances = _currentVisibleTreeTriangles = 0;
         foreach (var chunk in _chunks)
         {
             var difference = Math.Abs(chunk.CenterDistanceMeters - wrapped);
@@ -287,6 +342,24 @@ public partial class VegetationLayer : Node3D
             var show = along <= _visibleDistanceMeters;
             foreach (var node in chunk.Nodes) node.Visible = show;
             if (show) visible++;
+            if (!show) continue;
+            var tier = along <= _nearTreeDistanceMeters ? "Near"
+                : along <= _mediumTreeDistanceMeters ? "Medium"
+                : along <= _farTreeDistanceMeters ? "Far" : null;
+            if (tier is null) continue;
+            foreach (var batch in chunk.Nodes.OfType<MultiMeshInstance3D>()
+                         .Where(item => tier switch
+                         {
+                             "Near" => item.Name.ToString().Contains("TreesNear", StringComparison.Ordinal),
+                             "Medium" => item.Name.ToString().EndsWith("Medium", StringComparison.Ordinal),
+                             "Far" => item.Name.ToString().EndsWith("Far", StringComparison.Ordinal),
+                             _ => false
+                         }))
+            {
+                var instances = CountVisibleInstances(batch);
+                _currentVisibleTreeInstances += instances;
+                _currentVisibleTreeTriangles += instances * (batch.Multimesh.Mesh?.GetFaces().Length / 3 ?? 0);
+            }
         }
         VisibleVegetationChunks = visible;
 #if DEBUG
@@ -303,18 +376,32 @@ public partial class VegetationLayer : Node3D
     public void SetGraphicsQuality(string? quality, double rideDistanceMeters)
     {
         var profile = RouteSceneryLayer.NormalizeQuality(quality);
-        (_treeDensityShare, _visibleDistanceMeters) = profile switch
+        (_treeDensityShare, _nearTreeDistanceMeters, _mediumTreeDistanceMeters, _farTreeDistanceMeters) = profile switch
         {
-            "low" => (.40f, 320d),
-            "high" => (1f, VisibleDistanceMeters),
-            _ => (.68f, 560d)
+            "low" => (.46f, 40f, 78f, 128f),
+            "high" => (1f, 128f, 244f, 360f),
+            _ => (.78f, 72f, 144f, 224f)
         };
+        _visibleDistanceMeters = _farTreeDistanceMeters + ChunkLengthMeters * .5;
         foreach (var batch in _treeBatches)
         {
             batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _treeDensityShare);
+            batch.VisibilityRangeEnd = _nearTreeDistanceMeters;
             batch.CastShadow = profile == "high"
                 ? GeometryInstance3D.ShadowCastingSetting.On
                 : GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        foreach (var batch in _mediumTreeBatches)
+        {
+            batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _treeDensityShare);
+            batch.VisibilityRangeBegin = Math.Max(0, _nearTreeDistanceMeters - 12);
+            batch.VisibilityRangeEnd = _mediumTreeDistanceMeters;
+        }
+        foreach (var batch in _distantTreeBatches)
+        {
+            batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _treeDensityShare);
+            batch.VisibilityRangeBegin = Math.Max(0, _mediumTreeDistanceMeters - 16);
+            batch.VisibilityRangeEnd = _farTreeDistanceMeters;
         }
         UpdateForRideDistance(rideDistanceMeters);
     }

@@ -50,7 +50,7 @@ public static class VegetationEnvironmentClassifier
         return cover switch
         {
             VegetationCoverType.Woodland => new(cover,
-                ClusterCountByArea(squareMeters, 2600, 1, 42, terrainFactor), 6, 12, 7f, 16f, 52f, "fern"),
+                ClusterCountByArea(squareMeters, 1800, 1, 64, terrainFactor), 7, 13, 9f, 18f, 52f, "fern"),
             VegetationCoverType.Parkland => new(cover,
                 ClusterCount(squareMeters, 2500, 1, 9, terrainFactor), 2, 4, 4f, 10f, 38f, "shrub"),
             VegetationCoverType.Garden => new(cover,

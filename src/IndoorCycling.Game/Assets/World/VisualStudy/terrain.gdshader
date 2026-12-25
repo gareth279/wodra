@@ -9,6 +9,7 @@ uniform float grass_rock_metres = 16.0;
 uniform float soil_gravel_metres = 5.6;
 uniform float normal_strength = 0.18;
 uniform bool use_surface_detail_maps = true;
+uniform vec3 landscape_tint = vec3(1.0);
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -56,7 +57,7 @@ void fragment() {
 	float soil_weight = clamp(max(high_rock * 0.58, exposed_slope * 0.72) + (macro - 0.5) * 0.08,
 		0.0, 0.90);
 	vec3 terrain_tint = mix(vec3(1.16, 1.12, 1.02), COLOR.rgb * 2.0, 0.12);
-	ALBEDO = mix(grass_rock, soil_gravel, soil_weight) * terrain_tint * (0.92 + macro * 0.16);
+	ALBEDO = mix(grass_rock, soil_gravel, soil_weight) * terrain_tint * landscape_tint * (0.92 + macro * 0.16);
 
 	if (use_surface_detail_maps) {
 		vec3 detail_normal = texture(grass_rock_normal, grass_uv).rgb * 2.0 - 1.0;

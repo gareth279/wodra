@@ -21,7 +21,6 @@ public sealed record VegetationAreaTreeGenerationResult(
 public static class VegetationAreaTreeGenerator
 {
     private const double MaximumRouteDistanceMeters = 120;
-    private const double MinimumTreeSpacingMeters = 5.5;
 
     public static VegetationAreaTreeGenerationResult Generate(VisualRoute visualRoute,
         RouteDefinition route, IReadOnlyList<RouteVegetationAreaData> areas,
@@ -73,13 +72,15 @@ public static class VegetationAreaTreeGenerator
                     if (!terrain.TrySample(sourcePosition, out var ground, out var normal)
                         || !VegetationTerrainSampler.IsWithinSlope(normal, plan.MaximumTreeSlopeDegrees)) continue;
 
-                    var height = (float)Range(random, 4.5, 12.5);
-                    var canopyRadius = (float)Range(random, 1.4, 2.7);
-                    if (!ClearOfRideable(corridor, ground, canopyRadius)) continue;
-                    if (occupied.Any(existing => existing.DistanceSquaredTo(ground) < MinimumTreeSpacingMeters * MinimumTreeSpacingMeters)) continue;
-
-                    var kind = plan.Cover == VegetationCoverType.Woodland && random.NextDouble() < .28
+                    var kind = plan.Cover == VegetationCoverType.Woodland && random.NextDouble() < .24
                         ? "conifer" : "broadleaf";
+                    var height = (float)(kind == "conifer" ? Range(random, 7, 13) : Range(random, 4.5, 11));
+                    var canopyRadius = (float)(kind == "conifer"
+                        ? Math.Min(Range(random, 1.55, 3.0), height * .27)
+                        : Math.Min(Range(random, 2.0, 3.8), height * .40));
+                    if (!ClearOfRideable(corridor, ground, canopyRadius)) continue;
+                    var minimumSpacing = plan.Cover == VegetationCoverType.Woodland ? 3.4 : 5.2;
+                    if (occupied.Any(existing => existing.DistanceSquaredTo(ground) < minimumSpacing * minimumSpacing)) continue;
                     var instanceSeed = clusterSeed ^ ((ulong)(uint)(treeAttempt * 977 + treesPlaced) * 0x9E3779B97F4A7C15UL);
                     generated.Add(new VegetationTreePlacement(kind, ground, height, canopyRadius,
                         nearest.DistanceMeters, instanceSeed, clusterSeed, true));

@@ -42,6 +42,21 @@ public partial class RouteWorldSmokeTest : Node
         {
             var route = RouteCatalog.GetById(id)
                 ?? throw new InvalidOperationException($"Playable route {id} is not installed.");
+            var rideableWidth = route.Environment switch
+            {
+                RouteEnvironment.Road => ProceduralRoad.WidthMeters,
+                RouteEnvironment.Trail => TrailEnvironmentBuilder.RideableTrailWidthMeters,
+                RouteEnvironment.MountainBike => TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters,
+                _ => 0f
+            };
+            var resolvedLine = route.ResolvedDefaultLateralOffsetMeters;
+            if (rideableWidth > 0 && Math.Abs(resolvedLine) > rideableWidth * .5f
+                - IndoorCycling.Core.Simulation.SteeringLateralController.RiderMarginMeters + .001f)
+                throw new InvalidOperationException($"Route {id} default rider line is outside its rideable surface: " +
+                    $"offset={resolvedLine:F2}m width={rideableWidth:F2}m environment={route.Environment}.");
+            if (route.Environment is RouteEnvironment.Trail or RouteEnvironment.MountainBike
+                && route.Capabilities.DefaultLateralOffsetMeters is null && Math.Abs(resolvedLine) > .001f)
+                throw new InvalidOperationException($"Route {id} off-road default rider line is not centred: {resolvedLine:F2}m.");
             var resource = $"Wodra.GameData.Routes.{id}.";
             var vegetationResource = resource + "vegetation.json";
             if (!RoutePackageFiles.Exists(assembly, vegetationResource, id))

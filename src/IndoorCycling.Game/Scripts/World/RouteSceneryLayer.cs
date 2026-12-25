@@ -29,10 +29,12 @@ public sealed class RouteSceneryLayer
     private readonly double _end;
     private string _quality = "medium";
     private float _densityShare = .625f;
-    private float _nearDistance = 104f;
-    private float _farDistance = 208f;
+    private float _nearDistance = 72f;
+    private float _mediumDistance = 144f;
+    private float _farDistance = 224f;
     private float _shadowDistance = 68f;
     private readonly List<MultiMeshInstance3D> _nearBatches = [];
+    private readonly List<MultiMeshInstance3D> _mediumBatches = [];
     private readonly List<MultiMeshInstance3D> _distantBatches = [];
 
     public RouteSceneryLayer(RideWorldView world, RouteDefinition route, string quality,
@@ -76,11 +78,11 @@ public sealed class RouteSceneryLayer
     public void SetQuality(string? quality)
     {
         _quality = NormalizeQuality(quality);
-        (_densityShare, _nearDistance, _farDistance, _shadowDistance) = _quality switch
+        (_densityShare, _nearDistance, _mediumDistance, _farDistance, _shadowDistance) = _quality switch
         {
-            "low" => (.35f, 52f, 112f, 42f),
-            "high" => (1f, 144f, 280f, 144f),
-            _ => (.625f, 104f, 208f, 92f)
+            "low" => (.46f, 42f, 84f, 132f, 38f),
+            "high" => (1f, 128f, 244f, 360f, 128f),
+            _ => (.78f, 72f, 144f, 224f, 82f)
         };
         foreach (var batch in _nearBatches)
         {
@@ -91,18 +93,24 @@ public sealed class RouteSceneryLayer
                 batchName.Contains("_cabbage_", StringComparison.Ordinal) ||
                 batchName.Contains("_canopy_", StringComparison.Ordinal) ||
                 batchName.Contains("_broadleaf_", StringComparison.Ordinal);
-            batch.CastShadow = castsTreeShadow && _quality != "low"
+            batch.CastShadow = castsTreeShadow && _quality == "high"
                 ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        foreach (var batch in _mediumBatches)
+        {
+            batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _densityShare);
+            batch.VisibilityRangeBegin = Math.Max(0, _nearDistance - 12);
+            batch.VisibilityRangeEnd = _mediumDistance;
         }
         foreach (var batch in _distantBatches)
         {
             batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _densityShare);
-            batch.VisibilityRangeBegin = Math.Max(0, _nearDistance - 10);
+            batch.VisibilityRangeBegin = Math.Max(0, _mediumDistance - 16);
             batch.VisibilityRangeEnd = _farDistance;
         }
         if (_world.IsInsideTree() && _world.GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
             sun.DirectionalShadowMaxDistance = _shadowDistance;
-        if (_root.IsInsideTree()) ApplySharedSurfaceMaterials(_root, _quality);
+        if (_root.IsInsideTree()) ApplySharedSurfaceMaterials(_root, _quality, _routeDefinition);
     }
 
     private static int StableHash(string value)
@@ -115,7 +123,7 @@ public sealed class RouteSceneryLayer
         }
     }
 
-    public static void ApplySharedSurfaceMaterials(Node3D root, string? quality)
+    public static void ApplySharedSurfaceMaterials(Node3D root, string? quality, RouteDefinition? route = null)
     {
         var normalized = NormalizeQuality(quality);
         float texelMetres = normalized == "high" ? 3f : normalized == "low" ? 5f : 4f;
@@ -127,19 +135,30 @@ public sealed class RouteSceneryLayer
                     GroundSurfaceProfile.Asphalt, normalized);
             else if (name is "GravelTrailSurface" or "MountainBikeSingletrackSurface")
                 item.MaterialOverride = SharedGround("forest_ground_04", texelMetres, "e3d2b8", .80f,
-                    GroundSurfaceProfile.Trail, normalized);
+                    GroundSurfaceProfile.Trail, normalized,
+                    route is { Environment: RouteEnvironment.Trail, Discipline: RouteDiscipline.Gravel });
+            else if (item.GetParent() is TerrainLayer)
+                item.MaterialOverride = TerrainGround(normalized, route);
         }
     }
 
     private static ShaderMaterial SharedGround(string tile, float scale, string tint, float strength,
-        GroundSurfaceProfile profile, string quality)
+        GroundSurfaceProfile profile, string quality, bool dryland = false)
     {
-        var key = $"{tile}:{scale:F1}:{tint}:{strength:F2}:{profile}:{quality}";
+        var key = $"{tile}:{scale:F1}:{tint}:{strength:F2}:{profile}:{quality}:{dryland}";
         if (!GroundMaterials.TryGetValue(key, out var material))
         {
             GroundMaterials[key] = material = Ground(tile, scale, tint, strength);
             material.SetShaderParameter("surface_profile", (int)profile);
             material.SetShaderParameter("use_surface_detail_maps", quality != "low");
+            if (profile == GroundSurfaceProfile.Trail)
+            {
+                material.SetShaderParameter("terrain_edge_map", GD.Load<Texture2D>(Assets + "aerial_grass_rock-color.jpg"));
+                material.SetShaderParameter("terrain_edge_metres", quality == "high" ? 13f : quality == "low" ? 20f : 16f);
+                material.SetShaderParameter("terrain_edge_tint", dryland
+                    ? new Color(1.10f, 1.02f, .88f) : new Color(1.02f, 1.04f, .98f));
+                material.SetShaderParameter("edge_blend_strength", quality == "low" ? .28f : .44f);
+            }
         }
         return material;
     }
@@ -148,7 +167,7 @@ public sealed class RouteSceneryLayer
     {
         _terrainSampler = _root.GetNodeOrNull<VegetationLayer>("RouteVegetation")?.TerrainSampler
             ?? new VegetationTerrainSampler(_root);
-        ApplySharedSurfaceMaterials(_root, _quality);
+        ApplySharedSurfaceMaterials(_root, _quality, _routeDefinition);
         var asphalt = Ground("asphalt_04", 4f, "727982", .87f);
         var soil = Ground("forest_ground_04", 3.2f, "e3d2b8", .90f);
         var isMountainBike = _profile == SceneryProfile.MountainBike;
@@ -160,7 +179,7 @@ public sealed class RouteSceneryLayer
         {
             var parent = item.GetParent();
             if (parent is TerrainLayer)
-                item.MaterialOverride = TerrainGround(_quality);
+                item.MaterialOverride = TerrainGround(_quality, _routeDefinition);
             else if (parent is VegetationLayer)
                 item.MaterialOverride = verge;
             else if (parent is BackgroundStreetLayer || item.Name == "RoadRibbon" || item.Name == "SharpJoinRoadFill")
@@ -202,54 +221,132 @@ public sealed class RouteSceneryLayer
             var chunkDistance = Math.Min(_route.LengthMeters, chunk * ChunkLengthMeters + ChunkLengthMeters * .5);
             var chunkPose = _route.GetPoseAtDistance(chunkDistance);
             var chunkOrigin = ProceduralRoad.ToGodot(chunkPose.Position);
-            var orderedTransforms = transforms.Select((transform, ordinal) => (transform, ordinal))
-                .OrderBy(item => VegetationAreaTreeGenerator.StableSeed(_routeId, kind,
-                    chunk * 100_000L + item.ordinal, "route-layout"))
-                .Select(item => item.transform).ToArray();
-            var localTransforms = orderedTransforms.Select(transform =>
+            var orderedTransforms = transforms.Select((transform, ordinal) =>
+                (transform, ordinal, seed: VegetationAreaTreeGenerator.StableSeed(_routeId, kind,
+                    chunk * 100_000L + ordinal, "route-layout")))
+                .OrderBy(item => item.seed).ToArray();
+            var localTransforms = orderedTransforms.Select(item => item.transform).Select(transform =>
             {
                 transform.Origin -= chunkOrigin;
                 return transform;
             }).ToArray();
             var mesh = kind switch
             {
-                "cabbage" => CabbageTree(),
                 "rock" => (Mesh)new SphereMesh { Radius = .5f, Height = 1, RadialSegments = 7, Rings = 3, Material = soil },
                 "paling" => new BoxMesh { Material = Roadside(new Color("a99b83"), true) },
                 "post" => new BoxMesh { Material = new StandardMaterial3D { AlbedoColor = new Color("605b55") } },
                 "letterbox" => new BoxMesh { Material = new StandardMaterial3D { AlbedoColor = new Color("546464"), Roughness = .55f } },
                 "trim" => new BoxMesh { Material = new StandardMaterial3D { AlbedoColor = new Color("d1d1be") } },
                 "awning" => new BoxMesh { Material = new StandardMaterial3D { AlbedoColor = new Color("5e6b66") } },
-                _ => FoliageMesh(kind)
+                _ => FoliageMesh(kind, VegetationDetailTier.Near)
             };
             var foliage = IsFoliage(kind);
-            var batch = new MultiMesh
+            var nearTreeKind = kind is "pine" or "conifer" or "broadleaf" or "canopy"
+                ? (kind is "pine" or "conifer" ? "conifer" : "broadleaf") : null;
+            if (nearTreeKind is not null)
             {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                Mesh = mesh,
-                UseColors = foliage,
-                InstanceCount = localTransforms.Length
-            };
-            for (int i = 0; i < localTransforms.Length; i++)
-            {
-                batch.SetInstanceTransform(i, localTransforms[i]);
-                if (foliage)
-                    batch.SetInstanceColor(i, VegetationMeshLibrary.InstanceColor(kind,
-                        VegetationAreaTreeGenerator.StableSeed(_routeId, kind, chunk * 100_000L + i, "route-scenery")));
+                // Source tree models include their bark/leaf albedo. Do not apply
+                // the darker procedural tint to these near meshes.
+                foreach (var variant in Enumerable.Range(0, localTransforms.Length)
+                             .GroupBy(index => VegetationMeshLibrary.NearTreeVariantIndex(nearTreeKind,
+                                 orderedTransforms[index].seed)).OrderBy(group => group.Key))
+                {
+                    var nearMesh = VegetationMeshLibrary.GetNearTree(nearTreeKind, variant.Key);
+                    var sourceSize = nearMesh.GetAabb().Size;
+                    var treeBatch = new MultiMesh
+                    {
+                        TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                        Mesh = nearMesh,
+                        UseColors = false,
+                        InstanceCount = variant.Count()
+                    };
+                    var instance = 0;
+                    foreach (var index in variant)
+                    {
+                        var transform = localTransforms[index];
+                        var targetScale = new Vector3(transform.Basis.X.Length(),
+                            transform.Basis.Y.Length(), transform.Basis.Z.Length());
+                        var normalizedScale = new Vector3(
+                            targetScale.X / Math.Max(.01f, sourceSize.X),
+                            targetScale.Y / Math.Max(.01f, sourceSize.Y),
+                            targetScale.Z / Math.Max(.01f, sourceSize.Z));
+                        treeBatch.SetInstanceTransform(instance++, new Transform3D(
+                            transform.Basis.Orthonormalized().ScaledLocal(normalizedScale), transform.Origin));
+                    }
+                    var near = new MultiMeshInstance3D
+                    {
+                        Name = $"Scenery_{chunk:D3}_{kind}_Near{variant.Key + 1}",
+                        Position = chunkOrigin,
+                        Multimesh = treeBatch,
+                        VisibilityRangeEnd = _nearDistance,
+                        VisibilityRangeEndMargin = 10,
+                        VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                        CastShadow = _quality == "high"
+                            ? GeometryInstance3D.ShadowCastingSetting.On
+                            : GeometryInstance3D.ShadowCastingSetting.Off
+                    };
+                    _root.AddChild(near);
+                    _nearBatches.Add(near);
+                }
             }
-            var near = new MultiMeshInstance3D
+            else
             {
-                Name = $"Scenery_{chunk:D3}_{kind}_Near", Position = chunkOrigin, Multimesh = batch,
-                VisibilityRangeEnd = _nearDistance, VisibilityRangeEndMargin = 10,
-                VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
-                CastShadow = kind is "pine" or "canopy" or "broadleaf" or "cabbage"
-                    ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
-            };
-            _root.AddChild(near);
-            _nearBatches.Add(near);
+                var batch = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    Mesh = mesh,
+                    UseColors = foliage,
+                    InstanceCount = localTransforms.Length
+                };
+                for (int i = 0; i < localTransforms.Length; i++)
+                {
+                    batch.SetInstanceTransform(i, localTransforms[i]);
+                    if (foliage)
+                        batch.SetInstanceColor(i, VegetationMeshLibrary.InstanceColor(kind,
+                            orderedTransforms[i].seed));
+                }
+                var near = new MultiMeshInstance3D
+                {
+                    Name = $"Scenery_{chunk:D3}_{kind}_Near", Position = chunkOrigin, Multimesh = batch,
+                    VisibilityRangeEnd = _nearDistance, VisibilityRangeEndMargin = 10,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                    CastShadow = (kind is "pine" or "canopy" or "broadleaf" or "cabbage")
+                        && _quality == "high"
+                        ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                _root.AddChild(near);
+                _nearBatches.Add(near);
+            }
             if (IsFoliage(kind))
             {
-                var distantMesh = FoliageMesh(FarFoliageKind(kind), distant: true);
+                var mediumMesh = FoliageMesh(kind, VegetationDetailTier.Medium);
+                var mediumBatch = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    Mesh = mediumMesh,
+                    UseColors = true,
+                    InstanceCount = localTransforms.Length
+                };
+                for (int i = 0; i < localTransforms.Length; i++)
+                {
+                    mediumBatch.SetInstanceTransform(i, localTransforms[i]);
+                    mediumBatch.SetInstanceColor(i, VegetationMeshLibrary.InstanceColor(kind,
+                        VegetationAreaTreeGenerator.StableSeed(_routeId, kind, chunk * 100_000L + i, "route-scenery")));
+                }
+                var medium = new MultiMeshInstance3D
+                {
+                    Name = $"Scenery_{chunk:D3}_{kind}_Medium", Position = chunkOrigin, Multimesh = mediumBatch,
+                    VisibilityRangeBegin = Math.Max(0, _nearDistance - 12),
+                    VisibilityRangeBeginMargin = 12,
+                    VisibilityRangeEnd = _mediumDistance,
+                    VisibilityRangeEndMargin = 16,
+                    VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                _root.AddChild(medium);
+                _mediumBatches.Add(medium);
+
+                var distantMesh = FoliageMesh(FarFoliageKind(kind), VegetationDetailTier.Far);
                 var distantBatch = new MultiMesh
                 {
                     TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -266,7 +363,7 @@ public sealed class RouteSceneryLayer
                 var distant = new MultiMeshInstance3D
                 {
                     Name = $"Scenery_{chunk:D3}_{kind}_Distant", Position = chunkOrigin, Multimesh = distantBatch,
-                    VisibilityRangeBegin = Math.Max(0, _nearDistance - 10), VisibilityRangeBeginMargin = 10,
+                    VisibilityRangeBegin = Math.Max(0, _mediumDistance - 16), VisibilityRangeBeginMargin = 16,
                     VisibilityRangeEnd = _farDistance, VisibilityRangeEndMargin = 24,
                     VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self,
                     CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
@@ -311,10 +408,12 @@ public sealed class RouteSceneryLayer
         return mat;
     }
 
-    private static ShaderMaterial TerrainGround(string? quality)
+    private static ShaderMaterial TerrainGround(string? quality, RouteDefinition? route)
     {
         var normalized = NormalizeQuality(quality);
-        if (TerrainGroundMaterials.TryGetValue(normalized, out var material)) return material;
+        var dryland = route is { Environment: RouteEnvironment.Trail, Discipline: RouteDiscipline.Gravel };
+        var key = dryland ? $"{normalized}:dryland" : normalized;
+        if (TerrainGroundMaterials.TryGetValue(key, out var material)) return material;
 
         var (grassRockMetres, soilGravelMetres, normalStrength) = normalized switch
         {
@@ -330,8 +429,9 @@ public sealed class RouteSceneryLayer
         material.SetShaderParameter("grass_rock_metres", grassRockMetres);
         material.SetShaderParameter("soil_gravel_metres", soilGravelMetres);
         material.SetShaderParameter("normal_strength", normalStrength);
+        material.SetShaderParameter("landscape_tint", dryland ? new Vector3(1.10f, 1.02f, .88f) : Vector3.One);
         material.SetShaderParameter("use_surface_detail_maps", normalized != "low");
-        TerrainGroundMaterials.Add(normalized, material);
+        TerrainGroundMaterials.Add(key, material);
         return material;
     }
 
@@ -532,111 +632,111 @@ public sealed class RouteSceneryLayer
         return !clearance.Intersects && clearance.ClearanceMeters >= RoadCorridorGeometry.RoadsideClearanceMeters;
     }
 
-    private void BlendTrailEdges(Material soil)
-    {
-        var surface = new SurfaceTool();
-        surface.Begin(Mesh.PrimitiveType.Triangles);
-        surface.SetMaterial(soil);
-        foreach (int sign in new[] { -1, 1 })
-        {
-            Vector3? lastInner = null, lastOuter = null;
-            for (double distance = _start; distance <= _end; distance += 1.5)
-            {
-                var pose = _route.GetPoseAtDistance(distance);
-                var center = ProceduralRoad.ToGodot(pose.Position);
-                var side = ProceduralRoad.ToGodot(pose.Forward).Cross(Vector3.Up).Normalized() * sign;
-                var trailWidth = _profile == SceneryProfile.MountainBike
-                    ? TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters
-                    : TrailEnvironmentBuilder.RideableTrailWidthMeters;
-                var inner = center + side * (trailWidth * .5f)
-                    + Vector3.Up * .012f;
-                var outer = GroundPoint(center + side * Range(1.04f, 1.225f));
-                if (outer is { } edge)
-                {
-                    edge.Y += .004f;
-                    if (lastInner is { } a && lastOuter is { } b)
-                        foreach (var point in new[] { a, b, inner, inner, b, edge })
-                        {
-                            surface.SetNormal(Vector3.Up);
-                            surface.AddVertex(point);
-                        }
-                    lastOuter = edge;
-                }
-                else lastOuter = null;
-                lastInner = inner;
-            }
-        }
-        _root.AddChild(new MeshInstance3D { Name = "TrailSoilMargin", Mesh = surface.Commit() });
-    }
-
     private void PlantTrail()
     {
         bool mountainBike = _profile == SceneryProfile.MountainBike;
-        var clusterSpacing = mountainBike ? 12f : 20f;
         var routeWidth = mountainBike
             ? TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters
             : TrailEnvironmentBuilder.RideableTrailWidthMeters;
-        var patchCount = Math.Max(1, (int)Math.Ceiling((_end - _start) / clusterSpacing));
-        var sideSign = _random.Next(2) == 0 ? -1 : 1;
-        var sidePatchesRemaining = _random.Next(2, 5);
-        for (var patchIndex = 0; patchIndex < patchCount; patchIndex++)
+        const double landscapeCellMeters = 64;
+        for (var cellStart = _start; cellStart < _end; cellStart += landscapeCellMeters)
         {
-            if (sidePatchesRemaining-- <= 0)
-            {
-                sideSign *= -1;
-                sidePatchesRemaining = _random.Next(2, 5);
-            }
-            var chainage = Math.Min(_end, _start + (patchIndex + _random.NextSingle()) * clusterSpacing);
-            var pose = _route.GetPoseAtDistance(chainage);
-            var center = ProceduralRoad.ToGodot(pose.Position);
-            var side = ProceduralRoad.ToGodot(pose.Forward).Cross(Vector3.Up).Normalized();
-            var sign = sideSign;
-            var baseOffset = routeWidth * .5f + Range(1.8f, mountainBike ? 4.2f : 3.4f);
-            var category = NearestAreaCategory(chainage);
+            var seed = VegetationAreaTreeGenerator.StableSeed(_routeId, "trail-landscape",
+                (long)Math.Round(cellStart / landscapeCellMeters), _profile.ToString());
+            var random = new Random(unchecked((int)(seed ^ (seed >> 32))));
+            var cellEnd = Math.Min(_end, cellStart + landscapeCellMeters);
+            var category = NearestAreaCategory((cellStart + cellEnd) * .5);
             var cover = VegetationEnvironmentClassifier.ClassifyArea(category);
-            var plantsInPatch = cover switch
+            var (patchCount, minPlants, maxPlants, alongRadius, lateralReach) = cover switch
             {
-                VegetationCoverType.Woodland => _random.Next(22, 35),
-                VegetationCoverType.Parkland or VegetationCoverType.Garden => _random.Next(16, 27),
-                VegetationCoverType.Meadow or VegetationCoverType.ManagedGrass => _random.Next(9, 18),
-                _ when mountainBike => _random.Next(21, 34),
-                _ => _random.Next(10, 19)
+                VegetationCoverType.Woodland => (5, 25, 42, 7.5f, mountainBike ? 10f : 15f),
+                VegetationCoverType.Parkland or VegetationCoverType.Garden => (4, 18, 31, 6.5f, 11f),
+                VegetationCoverType.Meadow => mountainBike ? (4, 20, 34, 7f, 12f) : (6, 22, 38, 10f, 22f),
+                VegetationCoverType.ManagedGrass => (2, 8, 16, 8f, 16f),
+                _ when mountainBike => (5, 21, 36, 7.5f, 13f),
+                _ => (5, 20, 34, 10f, 21f)
             };
-            for (var plantIndex = 0; plantIndex < plantsInPatch; plantIndex++)
+            var baseOffset = routeWidth * .5f + (mountainBike ? 1.1f : 1.5f);
+            for (var patch = 0; patch < random.Next(patchCount, patchCount + 3); patch++)
             {
-                var along = Range(-2.2f, 2.2f);
-                var lateral = baseOffset + Range(-.25f, 2.55f);
-                var point = center + ProceduralRoad.ToGodot(pose.Forward).Normalized() * along + side * (sign * lateral);
-                if (_terrainSampler?.TrySample(point, out var ground, out var normal) != true) continue;
-                var kind = UnderstoryKind(cover, mountainBike);
-                if ((kind is "fern" or "shrub") && !VegetationTerrainSampler.IsWithinSlope(normal, 48)) continue;
-                var (width, height) = kind switch
+                var chainage = cellStart + random.NextSingle() * (cellEnd - cellStart);
+                var pose = _route.GetPoseAtDistance(chainage);
+                var center = ProceduralRoad.ToGodot(pose.Position);
+                var forward = ProceduralRoad.ToGodot(pose.Forward);
+                forward.Y = 0;
+                if (forward.LengthSquared() < .001f) continue;
+                forward = forward.Normalized();
+                var side = forward.Cross(Vector3.Up).Normalized();
+                var sign = random.Next(2) == 0 ? -1 : 1;
+                var plantsInPatch = random.Next(minPlants, maxPlants + 1);
+                for (var plantIndex = 0; plantIndex < plantsInPatch; plantIndex++)
                 {
-                    "shrub" => (Range(1f, 1.8f), Range(.8f, 1.5f)),
-                    "flax" => (Range(.8f, 1.35f), Range(1f, 1.65f)),
-                    "dry-grass" => (Range(.65f, 1.2f), Range(.24f, .52f)),
-                    "tussock" => (Range(.75f, 1.4f), Range(.4f, .85f)),
-                    _ => (Range(.85f, 1.5f), Range(.6f, 1.1f))
-                };
-                if (!ClearOfRideable(ground, width * .5f)) continue;
-                Plant(kind, ground, width, height);
+                    // Summed random samples cluster around a group centre without a visible grid.
+                    var along = ((random.NextSingle() + random.NextSingle() + random.NextSingle()) / 3f - .5f)
+                        * alongRadius * 2;
+                    var lateralNoise = (random.NextSingle() + random.NextSingle()) * .5f;
+                    var lateral = baseOffset + lateralNoise * lateralReach;
+                    var point = center + forward * along + side * (sign * lateral);
+                    if (_terrainSampler?.TrySample(point, out var ground, out var normal) != true) continue;
+                    var kind = UnderstoryKind(random, cover, mountainBike);
+                    var maximumSlope = kind == "fern" ? 48f : 56f;
+                    if (!VegetationTerrainSampler.IsWithinSlope(normal, maximumSlope)) continue;
+                    var (width, height) = kind switch
+                    {
+                        "shrub" => (Range(random, 1.45f, 2.55f), Range(random, 1.05f, 1.75f)),
+                        "flax" => (Range(random, 1.02f, 1.72f), Range(random, 1.35f, 2.05f)),
+                        "dry-grass" => (Range(random, .85f, 1.45f), Range(random, .42f, .78f)),
+                        "tussock" => (Range(random, 1.18f, 2.05f), Range(random, .72f, 1.34f)),
+                        _ => (Range(random, 1.15f, 1.90f), Range(random, .92f, 1.52f))
+                    };
+                    if (!ClearOfRideable(ground, width * .5f)) continue;
+                    Plant(kind, ground, width, height, normal);
+                }
+            }
+
+            var rockCount = mountainBike ? random.Next(1, 4) : random.Next(0, 3);
+            for (var rock = 0; rock < rockCount; rock++)
+            {
+                var chainage = cellStart + random.NextSingle() * (cellEnd - cellStart);
+                var pose = _route.GetPoseAtDistance(chainage);
+                var center = ProceduralRoad.ToGodot(pose.Position);
+                var forward = ProceduralRoad.ToGodot(pose.Forward);
+                forward.Y = 0;
+                if (forward.LengthSquared() < .001f) continue;
+                forward = forward.Normalized();
+                var side = forward.Cross(Vector3.Up).Normalized();
+                var sign = random.Next(2) == 0 ? -1 : 1;
+                var point = center + side * sign * (baseOffset + random.NextSingle() * lateralReach)
+                    + forward * (random.NextSingle() - .5f) * alongRadius * 2;
+                if (_terrainSampler?.TrySample(point, out var ground, out var normal) != true
+                    || !ClearOfRideable(ground, .55f)) continue;
+                var rockWidth = Range(random, .7f, mountainBike ? 1.65f : 1.35f);
+                Add("rock", ground + normal * .04f,
+                    new Vector3(rockWidth, rockWidth * Range(random, .42f, .78f), rockWidth),
+                    Range(random, 0, Mathf.Tau), normal);
             }
         }
     }
 
-    private string UnderstoryKind(VegetationCoverType cover, bool mountainBike) => cover switch
+    private static string UnderstoryKind(Random random, VegetationCoverType cover, bool mountainBike) => cover switch
     {
-        VegetationCoverType.Woodland => _random.NextDouble() < .68 ? "fern" : "shrub",
-        VegetationCoverType.Parkland or VegetationCoverType.Garden => _random.NextDouble() < .64 ? "shrub" : "fern",
-        VegetationCoverType.Meadow => _random.NextDouble() < .68 ? "tussock" : "dry-grass",
+        VegetationCoverType.Woodland => random.NextDouble() < .60 ? "fern" : "shrub",
+        VegetationCoverType.Parkland or VegetationCoverType.Garden => random.NextDouble() < .62 ? "shrub" : "fern",
+        VegetationCoverType.Meadow => random.NextDouble() < .60 ? "tussock" : "dry-grass",
         VegetationCoverType.ManagedGrass => "dry-grass",
-        _ when mountainBike => _random.NextDouble() switch
+        _ when mountainBike => random.NextDouble() switch
         {
-            < .58 => "fern",
-            < .82 => "shrub",
-            _ => "flax"
+            < .46 => "fern",
+            < .72 => "shrub",
+            < .90 => "flax",
+            _ => "tussock"
         },
-        _ => _random.NextDouble() < .58 ? "tussock" : "dry-grass"
+        _ => random.NextDouble() switch
+        {
+            < .57 => "tussock",
+            < .92 => "dry-grass",
+            _ => "shrub"
+        }
     };
 
     private string? NearestAreaCategory(double chainage)
@@ -670,16 +770,31 @@ public sealed class RouteSceneryLayer
     }
 
     private float Range(float min, float max) => Mathf.Lerp(min, max, _random.NextSingle());
-    private void Plant(string kind, Vector3 foot, float width, float height) =>
-        Add(kind, foot - Vector3.Up * (height * .014f), new(width, height, width), Range(0, Mathf.Pi));
+    private static float Range(Random random, float min, float max) => Mathf.Lerp(min, max, random.NextSingle());
 
-    private void Add(string kind, Vector3 origin, Vector3 scale, float yaw)
+    private void Plant(string kind, Vector3 foot, float width, float height, Vector3? groundNormal = null)
+    {
+        var alignToGround = kind is "fern" or "flax" or "tussock" or "dry-grass" or "shrub" or "hedge";
+        var depth = width * Range(.82f, 1f);
+        Add(kind, foot - Vector3.Up * (height * .014f), new(width, height, depth),
+            Range(0, Mathf.Pi), alignToGround ? groundNormal : null);
+    }
+
+    private void Add(string kind, Vector3 origin, Vector3 scale, float yaw, Vector3? groundNormal = null)
     {
         var nearest = _index.Nearest(new(origin.X, origin.Y, origin.Z));
         int chunk = Math.Clamp((int)(nearest.DistanceMeters / ChunkLengthMeters), 0,
             Math.Max(0, (int)(_route.LengthMeters / ChunkLengthMeters)));
         if (!_instances.TryGetValue((kind, chunk), out var batch)) _instances[(kind, chunk)] = batch = [];
-        batch.Add(new Transform3D(new Basis(Vector3.Up, yaw).ScaledLocal(scale), origin));
+        var up = groundNormal is { } normal && normal.LengthSquared() > .001f
+            && normal.Y > .38f && kind is "rock" or "fern" or "flax" or "tussock" or "dry-grass" or "shrub" or "hedge"
+                ? normal.Normalized() : Vector3.Up;
+        var forward = Vector3.Forward.Rotated(up, yaw);
+        forward = (forward - up * forward.Dot(up)).Normalized();
+        if (forward.LengthSquared() < .001f) forward = Vector3.Forward;
+        var right = forward.Cross(up).Normalized();
+        var basis = new Basis(right, up, -forward).ScaledLocal(scale);
+        batch.Add(new Transform3D(basis, origin));
     }
 
     private static bool IsFoliage(string kind) => kind is "pine" or "conifer" or "canopy" or "broadleaf" or "cabbage"
@@ -692,19 +807,6 @@ public sealed class RouteSceneryLayer
         _ => kind
     };
 
-    private static Mesh? _cabbageTreeMesh;
-    private static Mesh CabbageTree()
-    {
-        if (_cabbageTreeMesh is not null) return _cabbageTreeMesh;
-        var source = GD.Load<PackedScene>(Assets + "cabbage-tree.glb").Instantiate<Node3D>();
-        var instance = source as MeshInstance3D ??
-            source.FindChildren("*","MeshInstance3D",true,false).OfType<MeshInstance3D>().Single();
-        var mesh = instance.Mesh ?? throw new InvalidOperationException("The shared cabbage-tree asset has no mesh.");
-        source.Free();
-        _cabbageTreeMesh = mesh;
-        return _cabbageTreeMesh;
-    }
-
-    private static Mesh FoliageMesh(string kind, bool distant = false) =>
-        kind == "cabbage" && !distant ? CabbageTree() : VegetationMeshLibrary.Get(kind, distant);
+    private static Mesh FoliageMesh(string kind, VegetationDetailTier tier) =>
+        VegetationMeshLibrary.Get(kind, tier);
 }
