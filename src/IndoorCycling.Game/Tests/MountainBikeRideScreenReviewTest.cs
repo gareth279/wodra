@@ -165,14 +165,12 @@ public partial class MountainBikeRideScreenReviewTest : Node
                     geometry.GetPoseAtDistance(mountainBike.DistanceMeters + 100).Position) < .01f,
                 "route pose sampling clamps beyond the natural endpoint instead of wrapping to the start");
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/MountainBikeSingletrackSurface") is not null
-                && world.GetNodeOrNull<Node3D>("RouteGeometry/TrailShoulderBed") is not null
+                && world.GetNodeOrNull<Node3D>("RouteGeometry/TrailShoulderBed") is null
                 && world.GetNodeOrNull<Node3D>("RouteGeometry/LINZTerrain") is not null,
-                "the production scene loads its narrow dirt ribbon and bundled DEM terrain");
+                "the production scene loads its narrow dirt ribbon and bundled DEM without a separate shoulder overlay");
             var singletrack = world.GetNode<MeshInstance3D>("RouteGeometry/MountainBikeSingletrackSurface");
-            var trailShoulder = world.GetNode<MeshInstance3D>("RouteGeometry/TrailShoulderBed");
-            Assert(HasAcrossAndChainageUvs(singletrack) && UsesSurfaceProfile(singletrack, 2) && !trailShoulder.Visible
-                && world.GetNodeOrNull<TerrainLayer>("RouteGeometry/LINZTerrain") is not null,
-                "MTB tread uses the shared edge shader over terrain-integrated ground without a raised shoulder overlay");
+            Assert(HasAcrossAndChainageUvs(singletrack) && UsesFeatheredPilotShader(singletrack),
+                $"MTB tread keeps its across/chainage UVs and terrain-feathered pilot shader without a raised shoulder overlay ({DescribeSurfaceMaterial(singletrack)})");
             var vegetation = world.GetNodeOrNull<VegetationLayer>("RouteGeometry/RouteVegetation");
             Assert(vegetation is not null && vegetation.TreesLoaded > 0,
                 "the route loads bundled OSM-context vegetation without source-data folders");
@@ -184,9 +182,10 @@ public partial class MountainBikeRideScreenReviewTest : Node
                 "the production MTB scene instantiates no ambient traffic, urban road scenery, or unsupported collectibles");
             Assert(world.LocalAiRiderCount == 0 && world.PacerRiderState is null,
                 "the production MTB ride has no local AI riders or pacers on the narrow path");
-            Assert(player.GlobalPosition.IsFinite() && camera.GlobalPosition.IsFinite()
+            Assert(Math.Abs(world.CurrentLateralOffsetMeters) <= .01f
+                && player.GlobalPosition.IsFinite() && camera.GlobalPosition.IsFinite()
                 && Math.Abs(player.GlobalPosition.Y - geometry.GetPoseAtDistance(session.CurrentRideState.DistanceMeters).Position.Y) < 1.5f,
-                "the rider begins aligned to the route centreline and terrain elevation");
+                "the rider begins at the MTB centreline inside the trail and aligned to terrain elevation");
 
             if (!IsHeadless)
             {
@@ -531,10 +530,19 @@ public partial class MountainBikeRideScreenReviewTest : Node
             && uvs.Max(uv => uv.Y) > uvs.Min(uv => uv.Y);
     }
 
-    private static bool UsesSurfaceProfile(MeshInstance3D surface, int profile) =>
+    private static bool UsesFeatheredPilotShader(MeshInstance3D surface) =>
         surface.MaterialOverride is ShaderMaterial material && material.Shader is { } shader
-        && shader.ResourcePath.EndsWith("ground.gdshader", StringComparison.Ordinal)
-        && material.GetShaderParameter("surface_profile").AsInt32() == profile;
+        && shader.ResourcePath.EndsWith("trail_surface.gdshader", StringComparison.Ordinal)
+        && material.GetShaderParameter("edge_feather").AsSingle() > 0.01f;
+
+    private static string DescribeSurfaceMaterial(MeshInstance3D surface)
+    {
+        if (surface.MaterialOverride is not ShaderMaterial material)
+            return surface.MaterialOverride?.GetType().Name ?? "no override";
+        var shader = material.Shader?.ResourcePath ?? "no shader";
+        var feather = material.GetShaderParameter("edge_feather");
+        return $"shader={shader}, edge_feather={feather}";
+    }
 
     private static bool IsXcVisualReviewOnly => string.Equals(
         System.Environment.GetEnvironmentVariable("WODRA_REVIEW_XC_VISUAL_ONLY"), "1", StringComparison.Ordinal);

@@ -408,7 +408,7 @@ public partial class RouteSceneLayer : Node3D
         var mesh = new BoxMesh { Size = Vector3.One };
         var multi = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
             UseColors = true, Mesh = mesh, InstanceCount = instances.Count };
-        for (var i=0;i<instances.Count;i++) { multi.SetInstanceTransform(i,instances[i].Transform); multi.SetInstanceColor(i,instances[i].Color); }
+        for (var i=0;i<instances.Count;i++) { multi.SetInstanceTransform(i,instances[i].Transform); multi.SetInstanceColor(i,WodraWorldStyle.CompatibilityVertexColor(instances[i].Color)); }
         root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = multi,
             MaterialOverride = new StandardMaterial3D { AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = .95f } });
     }

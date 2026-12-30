@@ -130,13 +130,15 @@ internal static class RiderGarmentMeshBuilder
             }
         }
 
-        public void Commit(ArrayMesh mesh, Color? defaultColor = null)
+        public void Commit(ArrayMesh mesh, Color? defaultColor = null, bool kitCoordinates = false)
         {
             if (_vertices.Count == 0) return;
             var colors = defaultColor is { } color ? Enumerable.Repeat(color, _vertices.Count).ToArray() : _colors.ToArray();
             var arrays = new Godot.Collections.Array();
             for (var i = 0; i < (int)Mesh.ArrayType.Max; i++) arrays.Add(default);
             arrays[(int)Mesh.ArrayType.Vertex] = _vertices.ToArray();
+            if (kitCoordinates) // Bind-space coordinates keep the pattern attached during skinning.
+                arrays[(int)Mesh.ArrayType.TexUV] = _vertices.Select(p => new Vector2(p.X, p.Y)).ToArray();
             arrays[(int)Mesh.ArrayType.Normal] = _normals.ToArray();
             arrays[(int)Mesh.ArrayType.Color] = colors;
             arrays[(int)Mesh.ArrayType.Bones] = _bones.ToArray();
@@ -145,7 +147,7 @@ internal static class RiderGarmentMeshBuilder
         }
     }
 
-    public static void Attach(MeshInstance3D human, Skeleton3D skeleton, Vector3 bikeForwardInModel, Node modelRoot)
+    public static void Attach(MeshInstance3D human, Skeleton3D skeleton, Vector3 bikeForwardInModel, Node modelRoot, bool kitCoordinates = false)
     {
         if (human.Mesh is null || human.Skin is null)
             throw new InvalidOperationException("Production Human mesh and Skin are required to fit rider garments.");
@@ -222,7 +224,7 @@ internal static class RiderGarmentMeshBuilder
             vertexData[i].OutfitColor = new Color(vertexData[i].OutfitColor.R * sleeveCoverage[i],
                 vertexData[i].OutfitColor.G, vertexData[i].OutfitColor.B, vertexData[i].OutfitColor.A);
         }
-        human.Mesh = CopyHumanWithSleeveMask(sourceMesh, sleeveCoverage, neckCoverage);
+        human.Mesh = CopyHumanWithSleeveMask(sourceMesh, sleeveCoverage, neckCoverage, kitCoordinates);
 
         var triangles = new List<TriangleData>(indices.Length > 0 ? indices.Length / 3 : positions.Length / 3);
         var sourceIndices = indices.Length > 0 ? indices : Enumerable.Range(0, positions.Length).ToArray();
@@ -254,7 +256,7 @@ internal static class RiderGarmentMeshBuilder
         var gripperBuilder = new MeshBuilder();
         foreach (var triangle in triangles)
         {
-            var jerseyPolygon = Clip(triangle, true, ShellCut);
+            var jerseyPolygon = Clip(triangle, true, kitCoordinates ? MaskCut : ShellCut);
             AddPolygon(jerseyBuilder, jerseyPolygon, null, JerseyOffset);
             var shortsPolygon = Clip(triangle, false, ShellCut);
             foreach (var vertex in shortsPolygon)
@@ -341,7 +343,7 @@ internal static class RiderGarmentMeshBuilder
         AddZipper(neckLoop, triangles, localForward, zipperBuilder);
 
         var jerseyMesh = new ArrayMesh();
-        jerseyBuilder.Commit(jerseyMesh);
+        jerseyBuilder.Commit(jerseyMesh, kitCoordinates: kitCoordinates);
         if (jerseyMesh.GetSurfaceCount() == 0)
             throw new InvalidOperationException("The jersey outfit mask generated no continuous fabric surface.");
         sleeveHemBuilder.Commit(jerseyMesh);
@@ -461,7 +463,7 @@ internal static class RiderGarmentMeshBuilder
         return 1f - Mathf.SmoothStep(-.004f, .002f, height);
     }
 
-    private static ArrayMesh CopyHumanWithSleeveMask(ArrayMesh source, float[] sleeveCoverage, float[] neckCoverage)
+    private static ArrayMesh CopyHumanWithSleeveMask(ArrayMesh source, float[] sleeveCoverage, float[] neckCoverage, bool pilot)
     {
         var copy = new ArrayMesh { ResourceName = $"{source.ResourceName} (short sleeve mask)" };
         for (var surface = 0; surface < source.GetSurfaceCount(); surface++)
@@ -475,6 +477,24 @@ internal static class RiderGarmentMeshBuilder
                 for (var i = 0; i < colors.Length; i++)
                     colors[i] = new Color(colors[i].R * sleeveCoverage[i] * neckCoverage[i], colors[i].G,
                         colors[i].B, colors[i].A);
+                if (pilot)
+                {
+                    // Match the navy underlayer at the moving waistband, retaining the shoulder colour.
+                    var points = surfaceArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                    for (int i = 0; i < colors.Length; i++)
+                    {
+                        // The seated fabric and thigh rotate on different weights. Recess
+                        // only the covered underlayer so it cannot flash through the seat.
+                        float cover = Mathf.SmoothStep(.75f,1f,colors[i].G) *
+                            Mathf.SmoothStep(.25f,.29f,points[i].Z) *
+                            (1-Mathf.SmoothStep(.10f,.155f,Mathf.Abs(points[i].X)));
+                        points[i].Z -= .007f*cover;
+                        float bib = colors[i].R * (1-Mathf.SmoothStep(1.27f,1.36f,points[i].Y));
+                        colors[i].R -= bib;
+                        colors[i].G += bib;
+                    }
+                    surfaceArrays[(int)Mesh.ArrayType.Vertex] = points;
+                }
                 surfaceArrays[(int)Mesh.ArrayType.Color] = colors;
             }
             copy.AddSurfaceFromArrays(source.SurfaceGetPrimitiveType(surface), surfaceArrays);

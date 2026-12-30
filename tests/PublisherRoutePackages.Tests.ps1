@@ -81,7 +81,8 @@ try {
     $expectedMtbFiles = @(
         "$mtbId.route-points.json",
         "$mtbId.terrain.json",
-        "$mtbId.vegetation.json"
+        "$mtbId.vegetation.json",
+        "$mtbId.environment-backdrop.json"
     ) | Sort-Object
     if (($mtbFiles -join '|') -ne ($expectedMtbFiles -join '|')) {
         throw "The MTB package contains an unexpected sidecar set: $($mtbFiles -join ', ')"
@@ -94,7 +95,8 @@ try {
     }
     $gravelDirectory = Join-Path $routeRoot $gravelId
     $gravelFiles = @(Get-ChildItem -LiteralPath $gravelDirectory -File | Select-Object -ExpandProperty Name | Sort-Object)
-    $expectedGravelFiles = @("$gravelId.route-points.json", "$gravelId.terrain.json", "$gravelId.vegetation.json") | Sort-Object
+    $expectedGravelFiles = @("$gravelId.route-points.json", "$gravelId.terrain.json", "$gravelId.vegetation.json",
+        "$gravelId.environment-backdrop.json") | Sort-Object
     if (($gravelFiles -join '|') -ne ($expectedGravelFiles -join '|')) {
         throw "The Gravel package contains an unexpected sidecar set: $($gravelFiles -join ', ')"
     }

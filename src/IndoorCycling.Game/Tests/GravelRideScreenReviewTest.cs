@@ -16,10 +16,12 @@ public partial class GravelRideScreenReviewTest : Node
     {
         try
         {
+            GD.Print($"[GravelRideScreenReview] phase=ready-start elapsed_ms={Time.GetTicksMsec()}");
             Directory.CreateDirectory(_output);
             var screen = GD.Load<PackedScene>("res://Scenes/RideScreen.tscn").Instantiate<Control>();
             AddChild(screen);
             await Frames(8);
+            GD.Print($"[GravelRideScreenReview] phase=ride-screen-ready elapsed_ms={Time.GetTicksMsec()}");
             var testProfile = new RiderProfileRecord(Guid.NewGuid(), "Gravel Review Test",
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 74, 9, true, 50);
             await GameBootstrap.SaveProfileAsync(testProfile);
@@ -33,6 +35,7 @@ public partial class GravelRideScreenReviewTest : Node
             GameBootstrap.Settings.Recording.OutputFolder = Path.Combine(_output, "fit");
             GameBootstrap.Settings.Save();
             GameBootstrap.ConfigureFakeTrainerMode();
+            GD.Print($"[GravelRideScreenReview] phase=fake-trainer-ready elapsed_ms={Time.GetTicksMsec()}");
 
             var session = screen.GetNode<RideSessionNode>("RideSessionNode");
             var world = screen.GetNode<RideWorldView>("RideWorldView");
@@ -44,8 +47,10 @@ public partial class GravelRideScreenReviewTest : Node
             var velodrome = RouteCatalog.GetById("wodra-velodrome-250")
                 ?? throw new InvalidOperationException("Bundled velodrome route is unavailable.");
 
+            GD.Print($"[GravelRideScreenReview] phase=road-start-begin elapsed_ms={Time.GetTicksMsec()}");
             if (!await session.StartTrainerSessionAsync(road))
                 throw new InvalidOperationException("Could not start production road dummy ride.");
+            GD.Print($"[GravelRideScreenReview] phase=road-start-complete elapsed_ms={Time.GetTicksMsec()}");
             ShowRide(screen, hud);
             await Settle(2);
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/AmbientActors") is not null,
@@ -105,24 +110,55 @@ public partial class GravelRideScreenReviewTest : Node
                 "production Start Ride launches the route currently selected in the catalogue");
             ShowRide(screen, hud);
             await Settle(2);
+            Assert(Math.Abs(world.CurrentLateralOffsetMeters) <= .01f,
+                "gravel riding starts on the trail centreline inside the 2.8 m rideable surface");
 
             var geometry = world.RouteGeometry ?? throw new InvalidOperationException("Gravel route geometry did not load.");
             Assert(session.CurrentRoute?.Id == trail.Id && trail.Environment == RouteEnvironment.Trail
                 && trail.Discipline == RouteDiscipline.Gravel,
                 "production RideScreen loads the selected route with separate Trail environment and Gravel discipline");
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/GravelTrailSurface") is not null
-                && world.GetNodeOrNull<Node3D>("RouteGeometry/TrailShoulderBed") is not null,
-                "gravel tread and its terrain surroundings load in the production world");
+                && world.GetNodeOrNull<TerrainLayer>("RouteGeometry/LINZTerrain") is not null
+                && world.GetNodeOrNull<Node3D>("RouteGeometry/TrailShoulderBed") is null,
+                "gravel tread blends into loaded terrain without a separate shoulder ribbon");
             var gravelSurface = world.GetNode<MeshInstance3D>("RouteGeometry/GravelTrailSurface");
-            var trailShoulder = world.GetNode<MeshInstance3D>("RouteGeometry/TrailShoulderBed");
-            Assert(HasAcrossAndChainageUvs(gravelSurface) && UsesSurfaceProfile(gravelSurface, 2)
-                && !trailShoulder.Visible && world.GetNodeOrNull<TerrainLayer>("RouteGeometry/LINZTerrain") is not null,
-                "gravel tread uses the shared edge shader over terrain-integrated ground without a raised shoulder overlay");
+            var hasAcrossAndChainageUvs = HasAcrossAndChainageUvs(gravelSurface);
+            var usesFeatheredPilotShader = UsesFeatheredPilotShader(gravelSurface);
+            Assert(hasAcrossAndChainageUvs && usesFeatheredPilotShader,
+                $"gravel tread keeps route UVs and the terrain-feathered pilot shader over integrated ground " +
+                $"(uvs={hasAcrossAndChainageUvs}, material={DescribeSurfaceMaterial(gravelSurface)})");
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/LINZTerrain") is not null,
                 "bundled terrain loads without developer source-data folders");
             var vegetation = world.GetNodeOrNull<VegetationLayer>("RouteGeometry/RouteVegetation");
-            Assert(vegetation is not null && vegetation.TreesLoaded > 0 && vegetation.TreesLoaded <= 250,
-                "bundled mapped vegetation and bounded tree instances load");
+            var sourceVegetation = RouteVegetationDataLoader.LoadEmbedded(typeof(RouteCatalog).Assembly,
+                $"Wodra.GameData.Routes.{trail.Id}.vegetation.json", trail.Id);
+            var areaPlans = sourceVegetation.Areas
+                .Select(area => VegetationEnvironmentClassifier.Plan(area, trail))
+                .ToArray();
+            var plannedAreaTreeClusterBudget = areaPlans.Sum(plan => plan.ClusterCount);
+            var plannedAreaTreeInstanceBudget = areaPlans.Sum(plan =>
+                plan.ClusterCount * plan.MaximumTreesPerCluster);
+            GD.Print($"[GravelRideScreenReview] vegetation mapped={vegetation?.MappedTreesLoaded ?? -1} " +
+                $"sceneSuppressed={vegetation?.TreesSuppressedForAuthoredScene ?? -1} " +
+                $"corridorSuppressed={vegetation?.TreeTrunksUnresolvedForRoadClearance ?? -1} " +
+                $"generatedArea={vegetation?.GeneratedAreaTrees ?? -1} clusters={vegetation?.GeneratedTreeClusters ?? -1} " +
+                $"loaded={vegetation?.TreesLoaded ?? -1} sourceMapped={sourceVegetation.Trees.Count} " +
+                $"plannedClusters={plannedAreaTreeClusterBudget} plannedAreaTreeBudget={plannedAreaTreeInstanceBudget}");
+            var accountedSourceTrees = vegetation is null ? -1
+                : vegetation.MappedTreesLoaded + vegetation.TreesSuppressedForAuthoredScene
+                    + vegetation.TreeTrunksUnresolvedForRoadClearance;
+            Assert(vegetation is not null && accountedSourceTrees == sourceVegetation.Trees.Count
+                && vegetation.GeneratedAreaTrees > 0
+                && vegetation.GeneratedAreaTrees <= plannedAreaTreeInstanceBudget
+                && vegetation.GeneratedTreeClusters <= plannedAreaTreeClusterBudget
+                && vegetation.TreesLoaded == vegetation.MappedTreesLoaded + vegetation.GeneratedAreaTrees,
+                $"mapped trees are rendered or accounted for by authored-scene/corridor clearance, and generated trees stay within the bundled area's shared density budget " +
+                $"(source={sourceVegetation.Trees.Count}, mapped={vegetation?.MappedTreesLoaded ?? -1}, " +
+                $"sceneSuppressed={vegetation?.TreesSuppressedForAuthoredScene ?? -1}, " +
+                $"corridorSuppressed={vegetation?.TreeTrunksUnresolvedForRoadClearance ?? -1}, " +
+                $"generated={vegetation?.GeneratedAreaTrees ?? -1}, clusters={vegetation?.GeneratedTreeClusters ?? -1}, " +
+                $"loaded={vegetation?.TreesLoaded ?? -1}, plannedClusters={plannedAreaTreeClusterBudget}, " +
+                $"plannedAreaTreeBudget={plannedAreaTreeInstanceBudget})");
             Assert(world.GetNodeOrNull<Node3D>("RouteGeometry/AmbientActors") is null
                 && world.GetNodeOrNull<Node3D>("RouteGeometry/BackgroundStreets") is null
                 && world.GetNodeOrNull<Node3D>("RouteGeometry/RouteStreetFurniture") is null
@@ -296,6 +332,21 @@ public partial class GravelRideScreenReviewTest : Node
         surface.MaterialOverride is ShaderMaterial material && material.Shader is { } shader
         && shader.ResourcePath.EndsWith("ground.gdshader", StringComparison.Ordinal)
         && material.GetShaderParameter("surface_profile").AsInt32() == profile;
+
+    private static bool UsesFeatheredPilotShader(MeshInstance3D surface) =>
+        surface.MaterialOverride is ShaderMaterial material && material.Shader is { } shader
+        && shader.ResourcePath.EndsWith("trail_surface.gdshader", StringComparison.Ordinal)
+        && material.GetShaderParameter("edge_feather").AsSingle() > 0.01f;
+
+    private static string DescribeSurfaceMaterial(MeshInstance3D surface)
+    {
+        if (surface.MaterialOverride is not ShaderMaterial material)
+            return surface.MaterialOverride?.GetType().Name ?? "no override";
+        var shader = material.Shader?.ResourcePath ?? "no shader";
+        var feather = material.GetShaderParameter("edge_feather");
+        var profile = material.GetShaderParameter("surface_profile");
+        return $"shader={shader}, edge_feather={feather}, surface_profile={profile}";
+    }
 
     private static void ShowRide(Control screen, HudController hud)
     {

@@ -27,6 +27,9 @@ public sealed record RouteDefinition(
 	public IReadOnlyList<TrailRollerDefinition> TrailRollers { get; init; } = [];
 	/// <summary>Modes explicitly supported by this environment. An empty value preserves legacy route behavior.</summary>
 	public IReadOnlyList<RideActivityMode> SupportedModes { get; init; } = [];
+	/// <summary>Effective steering reference line: route-authored override, road lane on roads, centre on off-road surfaces.</summary>
+	public float ResolvedDefaultLateralOffsetMeters => Capabilities.DefaultLateralOffsetMeters ??
+		(Environment == RouteEnvironment.Road ? (float)SteeringLateralController.NormalLineMeters : 0f);
 	/// <summary>Optional feature support. Legacy routes retain the existing road feature set.</summary>
 	public RouteCapabilities Capabilities { get; init; } = RouteCapabilities.LegacyRoad;
 	/// <summary>True only when the route has a continuous reference loop and may award a verified full-route badge.</summary>

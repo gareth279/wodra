@@ -274,7 +274,7 @@ public partial class BuildingLayer : Node3D
         surface.SetMaterial(material);
         foreach (var (vertex, colour) in vertices)
         {
-            surface.SetColor(colour);
+            surface.SetColor(WodraWorldStyle.CompatibilityVertexColor(colour));
             surface.AddVertex(new Vector3(vertex.X, vertex.Y, vertex.Z));
         }
         surface.GenerateNormals();

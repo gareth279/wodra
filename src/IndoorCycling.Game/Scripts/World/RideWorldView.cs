@@ -109,6 +109,8 @@ public partial class RideWorldView : Node3D
     private RouteSceneLayer? _routeSceneLayer;
     private AmbientActorManager? _ambientActorManager;
     private TerrainLayer? _terrainLayer;
+    private EnvironmentBackdropLayer? _environmentBackdropLayer;
+    public double TerrainCoverageRadiusMeters => _terrainLayer?.CoverageRadiusMeters ?? 0;
     private CollectibleCatLayer? _collectibleLayer;
     private TrailCourseLayer? _trailCourseLayer;
     private RouteSceneryLayer? _productionSceneryLayer;
@@ -190,13 +192,14 @@ public partial class RideWorldView : Node3D
         {
             Name = "Sun",
             // Fixed golden-hour light keeps route geometry legible and repeatable.
-            RotationDegrees = new Vector3(-24, -34, 0),
+            RotationDegrees = new Vector3(-31, -42, 0),
             LightColor = WodraWorldStyle.Sunlight,
             LightEnergy = WodraWorldStyle.SunEnergy,
             ShadowEnabled = true,
-            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
             DirectionalShadowMaxDistance = WodraWorldStyle.ShadowDistanceMeters,
-            ShadowOpacity = 0.42f
+              ShadowOpacity = 0.70f,
+              ShadowBlur = 0.45f
         });
         var sky = new Sky
         {
@@ -218,19 +221,23 @@ public partial class RideWorldView : Node3D
             {
                 BackgroundMode = Godot.Environment.BGMode.Sky,
                 Sky = sky,
-                AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+                // The Compatibility renderer's sky contribution is not a reliable
+                // substitute for broad outdoor fill. Use an explicit neutral colour
+                // so shaded terrain and leaf undersides stay readable on every tier.
+                AmbientLightSource = Godot.Environment.AmbientSource.Color,
+                AmbientLightColor = new Color(.80f, .81f, .78f),
                 AmbientLightSkyContribution = 0.58f,
                 AmbientLightEnergy = WodraWorldStyle.AmbientEnergy,
                 ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
                 FogEnabled = true,
-                FogLightColor = WodraWorldStyle.GroundHorizon,
-                FogLightEnergy = 0.72f,
-                FogSunScatter = 0.16f,
+                FogLightColor = WodraWorldStyle.SkyHorizon,
+                FogLightEnergy = 0.55f,
+                FogSunScatter = 0.10f,
                 FogDensity = WodraWorldStyle.FogDensity,
                 FogAerialPerspective = WodraWorldStyle.FogAerialPerspective,
                 FogSkyAffect = WodraWorldStyle.FogSkyAffect,
                 TonemapMode = Godot.Environment.ToneMapper.Filmic,
-                TonemapExposure = 0.92f
+                TonemapExposure = 1.0f
             }
         };
         AddChild(worldEnvironment);
@@ -292,7 +299,7 @@ public partial class RideWorldView : Node3D
         _camera.Current = true;
         UpdateSceneryCollisionForDistance(_session.CurrentRideState.DistanceMeters);
         _camera.Follow(_rider.GlobalPosition, ProceduralRoad.ToGodot(_lastPose.Forward), 0,
-            _rider.GetStableLocalVisualBounds(), _rider.GlobalTransform,
+            _rider.GetStableLocalVisualBounds(), _rider.GetStableLocalVisualBoundsPoints(), _rider.GlobalTransform,
             _hudController?.GetCameraSafeViewportRect() ?? new Rect2(0, 0, 1, 1));
     }
 
@@ -522,7 +529,9 @@ public partial class RideWorldView : Node3D
                 _routeLoadAttempt.MarkFailed(_session.CurrentRoute, ex.Message);
                 CleanupFailedRouteLoad();
                 var message = $"Could not load the world for { _session.CurrentRoute.Name } ({_session.CurrentRoute.Id}): {ex.Message}";
-                GD.PushError($"[WorldLoad] {message}");
+                // Include the original stack in the Godot process log so hosted
+                // route reviews preserve the failing subsystem and source line.
+                GD.PushError($"[WorldLoad] {message}\n{ex}");
                 GameLogger.Log("visual_route_load_failed", new
                 {
                     routeId = _session.CurrentRoute.Id,
@@ -579,7 +588,7 @@ public partial class RideWorldView : Node3D
             GameBootstrap.Settings.Steering.DeadZoneDegrees,
             SteeringWidthForRoute(_loadedRoute?.Capabilities, _session.CurrentRideState.DistanceMeters),
             freshSterzoSample && sterzoTimestamp > _keyboardControllerSampleBaseline,
-            _loadedRoute?.Capabilities.DefaultLateralOffsetMeters ?? SteeringLateralController.NormalLineMeters);
+            _loadedRoute?.ResolvedDefaultLateralOffsetMeters ?? SteeringLateralController.NormalLineMeters);
         _steeringDiagnosticElapsed += delta;
         if (_steeringDiagnosticElapsed >= 1)
         {
@@ -683,7 +692,8 @@ public partial class RideWorldView : Node3D
         var cameraSafeRect = _camera.FitsVisualBounds
             ? _hudController?.GetCameraSafeViewportRect() ?? new Rect2(0, 0, 1, 1)
             : new Rect2(0, 0, 1, 1);
-        _camera.Follow(position, forward, delta, inspectionBounds, _rider.GlobalTransform, cameraSafeRect);
+        _camera.Follow(position, forward, delta, inspectionBounds,
+            _rider.GetStableLocalVisualBoundsPoints(), _rider.GlobalTransform, cameraSafeRect);
         if (!_automaticTrailCompletionRequested && _loadedRoute is { RouteType: "Point-to-Point" } openRoute
             && distance >= openRoute.DistanceMeters && !_session.IsRidePaused)
         {
@@ -781,13 +791,13 @@ public partial class RideWorldView : Node3D
         GameBootstrap.Settings.Save();
         _productionSceneryLayer?.SetQuality(GameBootstrap.Settings.GraphicsQuality);
         if (_routeRoot is not null)
-            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+            RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality, _loadedRoute);
         _vegetationLayer?.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
             _session?.CurrentRideState.DistanceMeters ?? 0);
         if (GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
             sun.DirectionalShadowMaxDistance = GameBootstrap.Settings.GraphicsQuality switch
             {
-                "low" => 42, "high" => 96, _ => 68
+                "low" => 42, "high" => 176, _ => 112
             };
     }
 
@@ -1236,6 +1246,7 @@ public partial class RideWorldView : Node3D
         _backgroundStreetLayer?.UpdateForRideDistance(distance);
         _routeSceneLayer?.UpdateForRideDistance(distance);
         _terrainLayer?.UpdateForRideDistance(distance);
+        _environmentBackdropLayer?.UpdateForRideDistance(distance);
         LastSceneryUpdateMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
     }
 
@@ -1300,8 +1311,7 @@ public partial class RideWorldView : Node3D
     {
         ResetWorldPresentation();
         _automaticTrailCompletionRequested = false;
-        _steering.Reset(route.Capabilities.DefaultLateralOffsetMeters ??
-            (route.Capabilities.MaximumLateralOffsetMeters is null ? SteeringLateralController.NormalLineMeters : 0));
+        _steering.Reset(route.ResolvedDefaultLateralOffsetMeters);
         _trailCourseLayer = null;
         _productionSceneryLayer = null;
         if (_collectibleLayer is not null)
@@ -1367,6 +1377,7 @@ public partial class RideWorldView : Node3D
             _collectibleLayer = null; _landmarkLayer = null; _buildingLayer = null; _vegetationLayer = null;
             _streetFurnitureLayer = null; _roadMarkingLayer = null; _backgroundStreetLayer = null;
             _ambientActorManager = null; _terrainLayer = null;
+            _environmentBackdropLayer = null;
             _routeSceneLayer = null;
             _loadedRoute = route;
             GameLogger.Log("visual_route_loaded", new { route.Id, route.DistanceMeters, environment = route.Environment.ToString(),
@@ -1387,6 +1398,7 @@ public partial class RideWorldView : Node3D
             _backgroundStreetLayer = null;
             _ambientActorManager = null;
             _terrainLayer = null;
+            _environmentBackdropLayer = null;
             _routeSceneLayer = null;
             _loadedRoute = route;
             GameLogger.Log("visual_route_loaded", new { route.Id, route.DistanceMeters,
@@ -1401,7 +1413,10 @@ public partial class RideWorldView : Node3D
         var isTrail = route.Environment is RouteEnvironment.Trail or RouteEnvironment.MountainBike;
         if (isTrail)
         {
-            foreach (var surface in TrailEnvironmentBuilder.Build(_geometry, route.Discipline, route.TrailRollers)) _routeRoot.AddChild(surface);
+            var drylandTrail = route.Environment == RouteEnvironment.Trail
+                && route.Discipline == RouteDiscipline.Gravel;
+            foreach (var surface in TrailEnvironmentBuilder.Build(_geometry, route.Discipline,
+                         route.TrailRollers, drylandTrail)) _routeRoot.AddChild(surface);
             if (route.Capabilities.SupportsTrailFeatures)
             {
                 _trailCourseLayer = new TrailCourseLayer { Name = "TrailCourseFeatures" };
@@ -1461,8 +1476,20 @@ public partial class RideWorldView : Node3D
         _backgroundStreetLayer = null;
         _ambientActorManager = null;
         _terrainLayer = null;
+        _environmentBackdropLayer = null;
         _routeSceneLayer = null;
         RouteVegetationData? vegetationData = null;
+        var environmentProfile = RouteTerrainDataLoader.TryLoadEmbedded(assembly,
+            resourcePrefix + "environment-backdrop.json", route.Id);
+        var hasRegionalLandscapeProfile = environmentProfile?.BiomeProfile is ("woodland" or "dryland")
+            && environmentProfile.PilotSectionStartMeters is not null
+            && environmentProfile.PilotSectionEndMeters is not null;
+        // Apply the shared deterministic landscape field to every supported
+        // outdoor route. Only data-backed regional profiles keep their authored
+        // section bounds; routes without that evidence use the conservative
+        // environment/discipline default across the route. RouteSceneryLayer
+        // excludes Velodrome and any environment without an outdoor policy.
+        var useLandscapeField = RouteSceneryLayer.Supports(route);
         {
             var streets=backgroundStreetData;
             TerrainRoadCorridor[] terrainRoads = [];
@@ -1478,11 +1505,20 @@ public partial class RideWorldView : Node3D
             if (roadCorridor is not null && terrainRoads.Length > 0)
                 roadCorridor.AddBackgroundRoads(terrainRoads);
             var terrain = new TerrainLayer { Name = "LINZTerrain" };
-            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id, terrainRoads, route.Discipline))
+            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id, terrainRoads,
+                    route.Discipline))
             {
                 _terrainLayer = terrain;
                 _routeRoot.AddChild(terrain);
                 _terrainLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
+            }
+            var environmentBackdrop = new EnvironmentBackdropLayer { Name = "EnvironmentBackdrop" };
+            if (environmentBackdrop.Configure(_geometry, resourcePrefix + "environment-backdrop.json", route.Id,
+                    _terrainLayer?.CoverageRadiusMeters ?? 0))
+            {
+                _environmentBackdropLayer = environmentBackdrop;
+                _routeRoot.AddChild(environmentBackdrop);
+                environmentBackdrop.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
             }
             // Keep the old-route fallback only when a sampled terrain sidecar is
             // unavailable. A 60 m ribbon at route elevation is a false ground
@@ -1621,11 +1657,15 @@ public partial class RideWorldView : Node3D
                 Mesh = new PlaneMesh { Size = new Vector2(maxX - minX + 400, maxZ - minZ + 400) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.22f, 0.36f, 0.18f), Roughness = 1 }
             });
-        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality);
+        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality, route);
         if (RouteSceneryLayer.Supports(route))
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route,
-                GameBootstrap.Settings.GraphicsQuality);
+                GameBootstrap.Settings.GraphicsQuality,
+                sectionStartMeters: hasRegionalLandscapeProfile ? environmentProfile!.PilotSectionStartMeters : null,
+                sectionEndMeters: hasRegionalLandscapeProfile ? environmentProfile!.PilotSectionEndMeters : null,
+                vegetationData: vegetationData, useLandscapeField: useLandscapeField,
+                biomeProfile: hasRegionalLandscapeProfile ? environmentProfile!.BiomeProfile : null);
             _productionSceneryLayer.Apply();
         }
         GameLogger.Log("visual_route_loaded", new
@@ -1725,6 +1765,7 @@ public partial class RideWorldView : Node3D
         _backgroundStreetLayer = null;
         _ambientActorManager = null;
         _terrainLayer = null;
+        _environmentBackdropLayer = null;
         _routeSceneLayer = null;
     }
 
@@ -1734,16 +1775,19 @@ public partial class RideWorldView : Node3D
             environment.Environment = _baseEnvironment.Duplicate(true) as Godot.Environment;
         if (GetNodeOrNull<DirectionalLight3D>("Sun") is { } sun)
         {
-            sun.RotationDegrees = new Vector3(-24, -34, 0);
+            sun.RotationDegrees = new Vector3(-31, -42, 0);
             sun.LightColor = WodraWorldStyle.Sunlight;
             sun.LightEnergy = WodraWorldStyle.SunEnergy;
             sun.ShadowEnabled = true;
             sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal;
             sun.DirectionalShadowMaxDistance = GameBootstrap.Settings.GraphicsQuality switch
             {
-                "low" => 42, "high" => 96, _ => 68
+                "low" => 42, "high" => 176, _ => 112
             };
-            sun.ShadowOpacity = 0.42f;
+            // The Compatibility renderer cannot recover contact detail with SSAO;
+            // keep directional shadows readable without crushing forest floors.
+            sun.ShadowOpacity = 0.52f;
+            sun.ShadowBlur = 1.0f;
         }
     }
 

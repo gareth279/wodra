@@ -14,23 +14,24 @@ public static class TrailEnvironmentBuilder
     public const float MountainBikeRibbonWidthMeters = 1.55f;
 
     public static IReadOnlyList<MeshInstance3D> Build(VisualRoute route, RouteDiscipline discipline,
-        IReadOnlyList<TrailRollerDefinition>? rollers = null)
+        IReadOnlyList<TrailRollerDefinition>? rollers = null, bool dryland = false)
     {
         var isMountainBike = discipline == RouteDiscipline.MountainBike;
         var width = isMountainBike ? MountainBikeRibbonWidthMeters : RideableTrailWidthMeters;
-        var bedColour = isMountainBike ? new Color(0.24f, 0.22f, 0.17f) : new Color(0.31f, 0.28f, 0.22f);
-        var surfaceColour = isMountainBike ? new Color(0.36f, 0.29f, 0.20f) : new Color(0.49f, 0.40f, 0.27f);
-        var shoulder = ProceduralRoad.BuildRibbon(route, width + (isMountainBike ? 0.9f : 0.5f), -0.015f, bedColour);
-        shoulder.Name = "TrailShoulderBed";
-        shoulder.MaterialOverride = Material(bedColour);
+        var surfaceColour = isMountainBike ? new Color(0.36f, 0.29f, 0.20f) : new Color(0.43f, 0.36f, 0.25f);
 
         var surface = rollers is { Count: > 0 }
             ? BuildProfiledSurface(route, width, 0.012f, surfaceColour, rollers)
             : ProceduralRoad.BuildRibbon(route, width, 0.012f, surfaceColour);
         surface.Name = isMountainBike ? "MountainBikeSingletrackSurface" : "GravelTrailSurface";
-        surface.MaterialOverride = Material(surfaceColour);
+        surface.MaterialOverride = Material(surfaceColour, dryland, isMountainBike);
 
-        return [shoulder, surface];
+        // One textured trail ribbon keeps the rideable surface width and
+        // collision unchanged. A second solid-color bed created two parallel
+        // hard edges on otherwise continuous terrain, especially on steep MTB
+        // slopes. The trail shader already blends its tread edge into the
+        // regional ground palette.
+        return [surface];
     }
 
     private static MeshInstance3D BuildProfiledSurface(VisualRoute route, float width, float height,
@@ -51,7 +52,8 @@ public static class TrailEnvironmentBuilder
                 new Vector2(1, distanceStart), new Vector2(0, distanceEnd), new Vector2(1, distanceEnd));
         }
         var mesh = surface.Commit();
-        return new MeshInstance3D { Name = "MountainBikeSingletrackSurface", Mesh = mesh, MaterialOverride = Material(color) };
+        return new MeshInstance3D { Name = "MountainBikeSingletrackSurface", Mesh = mesh,
+            MaterialOverride = Material(color, dryland: false, forest: true) };
 
         double RollerLift(double distance)
         {
@@ -83,10 +85,20 @@ public static class TrailEnvironmentBuilder
         }
     }
 
-    private static StandardMaterial3D Material(Color colour) => new()
+    private static ShaderMaterial Material(Color colour, bool dryland, bool forest)
     {
-        AlbedoColor = colour,
-        Roughness = 1,
-        CullMode = BaseMaterial3D.CullModeEnum.Disabled
-    };
+        var material = new ShaderMaterial
+        {
+            Shader = GD.Load<Shader>("res://Assets/World/VisualStudy/trail_surface.gdshader")
+        };
+        var treadTexture = dryland ? "rocky_terrain_02-diff.jpg" : "forest_ground_04-color.jpg";
+        material.SetShaderParameter("base_map", GD.Load<Texture2D>(
+            $"res://Assets/World/VisualStudy/{treadTexture}"));
+        material.SetShaderParameter("surface_color", dryland
+            ? new Color(.60f, .53f, .42f)
+            : forest ? new Color(.50f, .44f, .34f) : colour);
+        material.SetShaderParameter("texture_scale", dryland ? 4.8f : 3.8f);
+        material.SetShaderParameter("edge_feather", .34f);
+        return material;
+    }
 }

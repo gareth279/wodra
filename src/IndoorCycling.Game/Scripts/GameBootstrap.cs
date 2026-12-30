@@ -91,7 +91,8 @@ public partial class GameBootstrap : Node
 		// settings, migration, diagnostics, or history initialization.
 		if (userArguments.Contains("--packaged-xc-assets-smoke"))
 		{
-			AddChild(new PackagedXcRouteAssetsSmokeTest());
+			GetTree().Paused = true;
+			AddChild(new PackagedXcRouteAssetsSmokeTest { ProcessMode = ProcessModeEnum.Always });
 			return;
 		}
 

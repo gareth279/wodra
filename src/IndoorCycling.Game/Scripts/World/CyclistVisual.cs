@@ -161,6 +161,7 @@ public partial class CyclistVisual : Node3D
     private double _leanRadians;
     private bool _built;
     private Aabb? _stableLocalVisualBounds;
+    private Vector3[]? _stableLocalVisualBoundsPoints;
     private int _approximateTriangleCount = 2200;
 
     public bool UsesImportedModel { get; private set; }
@@ -170,6 +171,9 @@ public partial class CyclistVisual : Node3D
         var jersey = JerseyColor(jerseyColor);
         _outfitMaterial?.SetShaderParameter("jersey_color", jersey);
         _zipperMaterial?.SetShaderParameter("jersey_color", jersey);
+        _pilotKit?.SetShaderParameter("jersey_color", jersey);
+        if (_pilotShell != null) _pilotShell.AlbedoColor = helmetColor == "Original purple/blue"
+            ? new Color("514aa6") : HelmetColor(helmetColor);
         _helmetShellMaterial?.SetShaderParameter("shell_color", HelmetColor(helmetColor));
         if (_helmetShellMaterial is not null && helmetColor == "Original purple/blue" &&
             _rigidHelmetPose is not null && FindFirstNode<MeshInstance3D>(_rigidHelmetPose) is { } mesh)
@@ -230,7 +234,11 @@ public partial class CyclistVisual : Node3D
         if (_stableLocalVisualBounds is { } cached) return cached;
         var minimum = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        AccumulateLocalBounds(this, GlobalTransform.AffineInverse(), ref minimum, ref maximum);
+        foreach (var point in GetStableLocalVisualBoundsPoints())
+        {
+            minimum = minimum.Min(point);
+            maximum = maximum.Max(point);
+        }
         if (!float.IsFinite(minimum.X) || !float.IsFinite(maximum.X))
         {
             _stableLocalVisualBounds = new Aabb(new Vector3(-.65f, -.1f, -1f), new Vector3(1.3f, 1.9f, 2f));
@@ -242,10 +250,27 @@ public partial class CyclistVisual : Node3D
         return _stableLocalVisualBounds.Value;
     }
 
-    private static void AccumulateLocalBounds(Node node, Transform3D rootInverse,
-        ref Vector3 minimum, ref Vector3 maximum)
+    /// <summary>Cached model-space corners of visible mesh bounds for exact screen-space camera centering.</summary>
+    public Vector3[] GetStableLocalVisualBoundsPoints()
     {
-        if (node is GeometryInstance3D geometry)
+        if (_stableLocalVisualBoundsPoints is { } cached) return cached;
+        var points = new System.Collections.Generic.List<Vector3>(128);
+        AccumulateLocalBoundsPoints(this, this, GlobalTransform.AffineInverse(), points);
+        if (points.Count == 0)
+        {
+            var fallback = new Aabb(new Vector3(-.65f, -.1f, -1f), new Vector3(1.3f, 1.9f, 2f));
+            for (var i = 0; i < 8; i++)
+                points.Add(fallback.Position + new Vector3((i & 1) == 0 ? 0 : fallback.Size.X,
+                    (i & 2) == 0 ? 0 : fallback.Size.Y, (i & 4) == 0 ? 0 : fallback.Size.Z));
+        }
+        _stableLocalVisualBoundsPoints = points.ToArray();
+        return _stableLocalVisualBoundsPoints;
+    }
+
+    private static void AccumulateLocalBoundsPoints(Node node, Node visibilityRoot, Transform3D rootInverse,
+        System.Collections.Generic.List<Vector3> points)
+    {
+        if (node is GeometryInstance3D geometry && IsVisibleWithinRider(geometry, visibilityRoot))
         {
             var box = geometry.GetAabb();
             var localTransform = rootInverse * geometry.GlobalTransform;
@@ -253,12 +278,27 @@ public partial class CyclistVisual : Node3D
             {
                 var local = box.Position + new Vector3((i & 1) == 0 ? 0 : box.Size.X,
                     (i & 2) == 0 ? 0 : box.Size.Y, (i & 4) == 0 ? 0 : box.Size.Z);
-                var point = localTransform * local;
-                minimum = minimum.Min(point);
-                maximum = maximum.Max(point);
+                points.Add(localTransform * local);
             }
         }
-        foreach (Node child in node.GetChildren()) AccumulateLocalBounds(child, rootInverse, ref minimum, ref maximum);
+        foreach (Node child in node.GetChildren())
+            AccumulateLocalBoundsPoints(child, visibilityRoot, rootInverse, points);
+    }
+
+    private static bool IsVisibleWithinRider(Node node, Node visibilityRoot)
+    {
+        for (Node? current = node; current is not null; current = current.GetParent())
+        {
+            if (current is VisualInstance3D visual && !visual.Visible) return false;
+            if (current == visibilityRoot) return true;
+        }
+        return false;
+    }
+
+    private void InvalidateStableLocalVisualBounds()
+    {
+        _stableLocalVisualBounds = null;
+        _stableLocalVisualBoundsPoints = null;
     }
 
     private static void AccumulateVisibleBounds(Node node, ref Vector3 minimum, ref Vector3 maximum)
@@ -285,6 +325,7 @@ public partial class CyclistVisual : Node3D
     {
         foreach (var part in _helmetParts)
             part.Visible = visible;
+        InvalidateStableLocalVisualBounds();
     }
 
     public void Build(int visualVariant = 0)
@@ -510,24 +551,27 @@ public partial class CyclistVisual : Node3D
         var human = FindModelNode<MeshInstance3D>(instance, "Human")
             ?? throw new InvalidOperationException("Imported rider is missing the weighted Human mesh for fitted garments.");
         RemoveLegacyGarmentDetails(instance);
+        var pilot = OS.GetEnvironment("WODRA_VISUAL_PILOT");
         var frontWheelInModel = TransformToAncestor(_frontWheel, instance).Origin;
         var rearWheelInModel = TransformToAncestor(_rearWheel, instance).Origin;
         RiderGarmentMeshBuilder.Attach(human, skeleton,
-            (frontWheelInModel - rearWheelInModel).Normalized(), instance);
-        ReplaceGeneratedShortsWithAuthoredCorrection(instance, human, skeleton);
+            (frontWheelInModel - rearWheelInModel).Normalized(), instance, pilot is "road" or "mtb");
+        ReplaceGeneratedShortsWithAuthoredCorrection(instance, human, skeleton, pilot is "road" or "mtb");
 
         // Imported bike assets own their frame finish and material groups.
         // The palette override remains available to the generated fallback,
         // but would erase the authored source-bike materials on this model.
         ApplyImportedRiderMaterials(instance);
         CollectHelmetParts(instance);
-        AttachRigidHelmet(instance, skeleton);
+        if (pilot is "road" or "mtb") AttachPilotHelmet(skeleton, pilot == "mtb");
+        else AttachRigidHelmet(instance, skeleton);
+        if (pilot is "road" or "mtb") ApplyVisualPilot(instance, pilot == "mtb");
         _approximateTriangleCount = CountTriangles(instance);
         return true;
     }
 
     private static void ReplaceGeneratedShortsWithAuthoredCorrection(Node root, MeshInstance3D human,
-        Skeleton3D targetSkeleton)
+        Skeleton3D targetSkeleton, bool smoothBib)
     {
         var packed = ResourceLoader.Load<PackedScene>(CorrectedShortsPath)
             ?? throw new InvalidOperationException($"Corrected bib shorts are missing: {CorrectedShortsPath}.");
@@ -542,6 +586,7 @@ public partial class CyclistVisual : Node3D
         if (sourceShorts.Mesh is not ArrayMesh sourceArray || sourceShorts.Skin is null || human.Skin is null)
             throw new InvalidOperationException("Corrected shorts and Human production Skin are required.");
 
+        int spineBind = -1;
         var bindRemap = new int[sourceShorts.Skin.GetBindCount()];
         for (var sourceBind = 0; sourceBind < bindRemap.Length; sourceBind++)
         {
@@ -555,6 +600,7 @@ public partial class CyclistVisual : Node3D
                 human.Skin.GetBindBone(index) == targetBone || human.Skin.GetBindName(index).ToString() == boneName, -1);
             if (targetBind < 0) throw new InvalidOperationException($"Production Human Skin has no bind for '{boneName}'.");
             bindRemap[sourceBind] = targetBind;
+            if (boneName == "spine05") spineBind = targetBind;
         }
 
         var corrected = new ArrayMesh { ResourceName = "Bib shorts | Blender centreline correction" };
@@ -569,6 +615,7 @@ public partial class CyclistVisual : Node3D
                 bones[index] = bindRemap[bones[index]];
             }
             arrays[(int)Mesh.ArrayType.Bones] = bones;
+            if (smoothBib) ShapeBib(arrays, spineBind);
             var output = corrected.GetSurfaceCount();
             corrected.AddSurfaceFromArrays(sourceArray.SurfaceGetPrimitiveType(surface), arrays);
             corrected.SurfaceSetMaterial(output, sourceArray.SurfaceGetMaterial(surface));
@@ -875,7 +922,9 @@ public partial class CyclistVisual : Node3D
         var terminalSample = 1.0 / ImportedPedalSamplesPerRevolution;
         var cycleLength = Math.Max(0.0, (_pedalCycleAnimation.Length - terminalSample) / 3.0);
         var animationPhase = CyclistAnimationMath.WrapAngle(phase + ImportedAnimationPhaseOffset);
+        _trailPose?.Restore();
         _riderAnimationPlayer.Seek((animationPhase / Math.Tau) * cycleLength, true);
+        _trailPose?.Fit(_steerer!.Transform);
         UpdateRigidHelmetPoseForCurrentFrame();
     }
 
@@ -1004,6 +1053,7 @@ public partial class CyclistVisual : Node3D
         GlobalPosition=routePosition;
         LookAt(routePosition+routeForward,Vector3.Up);
         RotateObjectLocal(Vector3.Back,(float)_leanRadians);
+        if (_steerer != null) _steerer.Quaternion = new Quaternion(_steerAxis, Mathf.Clamp((float)_leanRadians * .22f, -.045f, .045f));
         if (!UsesImportedModel)
             _upperBody.Position = _upperBodyRestPosition + new Vector3(0, paused ? 0 : (float)(.003 * Math.Sin(_crankAngle * 2) * Math.Clamp(_animatedCadenceRpm / 90, 0, 1)), 0);
         UpdatePedalingGeometry();
