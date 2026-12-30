@@ -18,7 +18,9 @@ permissions:
 jobs:
   build-and-test:
     runs-on: windows-2022
-    timeout-minutes: 45
+    # Preserve time for the full scene and PHP/regression suites on slower hosted runners.
+    # Individual production-scene processes keep their own bounded timeouts.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
