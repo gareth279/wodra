@@ -153,6 +153,27 @@ try {
         }
         throw "Gravel production-scene review failed (exit $($sceneProcess.ExitCode)); logs: $reviewLog, $stdoutLog, $stderrLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
     }
+
+    # The workflow contract consumes the wrapper's output, while Godot's full
+    # process output is retained in a separate file for reliable diagnostics.
+    # Surface the actual passing assertions here and fail if the process exited
+    # cleanly without reporting either the assertion count or route transition.
+    $passSummary = @($stdoutText -split '\r?\n' |
+        Where-Object { $_ -match '^\[GravelRideScreenReview\] PASS \d+ production assertions;' })
+    $routeTransition = @($stdoutText -split '\r?\n' |
+        Where-Object { $_ -match '\[GravelRideScreenReview\] PASS: road.*gravel.*velodrome.*road' })
+    if ($passSummary.Count -eq 0 -or $routeTransition.Count -eq 0 -or $stdoutText -match 'SCRIPT ERROR:|\[GravelRideScreenReview\] FAIL:') {
+        foreach ($path in @($processInfoPath, $reviewLog, $stdoutLog, $stderrLog)) {
+            if (Test-Path -LiteralPath $path) {
+                Write-Output "--- $path ---"
+                if ($path -eq $processInfoPath) { Get-Content -LiteralPath $path | Write-Output }
+                else { Get-Content -LiteralPath $path -Tail 180 | Write-Output }
+            }
+        }
+        throw "Gravel production-scene review exited with code 0 but did not report required assertions and route transition; logs: $reviewLog, $stdoutLog, $stderrLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
+    }
+    Write-Output $passSummary[-1]
+    Write-Output $routeTransition[-1]
     Write-Host "Gravel review artifacts: $env:WODRA_REVIEW_OUTPUT"
     Write-Host "Disposable user data: $reviewRoot"
 }
