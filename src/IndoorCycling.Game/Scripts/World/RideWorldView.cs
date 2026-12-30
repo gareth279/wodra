@@ -1480,9 +1480,15 @@ public partial class RideWorldView : Node3D
         RouteVegetationData? vegetationData = null;
         var environmentProfile = RouteTerrainDataLoader.TryLoadEmbedded(assembly,
             resourcePrefix + "environment-backdrop.json", route.Id);
-        var hasPilotField = environmentProfile?.BiomeProfile is ("woodland" or "dryland")
+        var hasRegionalLandscapeProfile = environmentProfile?.BiomeProfile is ("woodland" or "dryland")
             && environmentProfile.PilotSectionStartMeters is not null
             && environmentProfile.PilotSectionEndMeters is not null;
+        // Apply the shared deterministic landscape field to every supported
+        // outdoor route. Only data-backed regional profiles keep their authored
+        // section bounds; routes without that evidence use the conservative
+        // environment/discipline default across the route. RouteSceneryLayer
+        // excludes Velodrome and any environment without an outdoor policy.
+        var useLandscapeField = RouteSceneryLayer.Supports(route);
         {
             var streets=backgroundStreetData;
             TerrainRoadCorridor[] terrainRoads = [];
@@ -1655,10 +1661,10 @@ public partial class RideWorldView : Node3D
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route,
                 GameBootstrap.Settings.GraphicsQuality,
-                sectionStartMeters: hasPilotField ? environmentProfile!.PilotSectionStartMeters : null,
-                sectionEndMeters: hasPilotField ? environmentProfile!.PilotSectionEndMeters : null,
-                vegetationData: vegetationData, useLandscapeField: hasPilotField,
-                biomeProfile: hasPilotField ? environmentProfile!.BiomeProfile : null);
+                sectionStartMeters: hasRegionalLandscapeProfile ? environmentProfile!.PilotSectionStartMeters : null,
+                sectionEndMeters: hasRegionalLandscapeProfile ? environmentProfile!.PilotSectionEndMeters : null,
+                vegetationData: vegetationData, useLandscapeField: useLandscapeField,
+                biomeProfile: hasRegionalLandscapeProfile ? environmentProfile!.BiomeProfile : null);
             _productionSceneryLayer.Apply();
         }
         GameLogger.Log("visual_route_loaded", new
