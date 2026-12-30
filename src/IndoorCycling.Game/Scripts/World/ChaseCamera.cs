@@ -9,6 +9,7 @@ public partial class ChaseCamera : Camera3D
     private Vector3 _lookTarget;
     private float _boomDistance;
     private readonly Vector3[] _frameBoundsCorners = new Vector3[8];
+    private Vector3[] _frameProjectionCorners = new Vector3[8];
     private bool _snap = true;
     private RiderCameraView _view = RiderCameraView.GameplayRefined;
     private readonly SphereShape3D _clearanceShape = new() { Radius = CameraShapeRadiusMeters };
@@ -76,14 +77,19 @@ public partial class ChaseCamera : Camera3D
         => Follow(riderPosition, forward, delta, default, new Rect2(0, 0, 1, 1));
 
     public void Follow(Vector3 riderPosition, Vector3 forward, double delta, Aabb riderBikeBounds, Rect2 safeViewportRect)
-        => FollowCore(riderPosition, forward, delta, riderBikeBounds, Transform3D.Identity, false, safeViewportRect);
+        => FollowCore(riderPosition, forward, delta, riderBikeBounds, Transform3D.Identity, false, safeViewportRect, null);
 
     public void Follow(Vector3 riderPosition, Vector3 forward, double delta, Aabb riderBikeLocalBounds,
         Transform3D riderRootTransform, Rect2 safeViewportRect)
-        => FollowCore(riderPosition, forward, delta, riderBikeLocalBounds, riderRootTransform, true, safeViewportRect);
+        => FollowCore(riderPosition, forward, delta, riderBikeLocalBounds, riderRootTransform, true, safeViewportRect, null);
+
+    public void Follow(Vector3 riderPosition, Vector3 forward, double delta, Aabb riderBikeLocalBounds,
+        Vector3[] riderBikeLocalProjectionCorners, Transform3D riderRootTransform, Rect2 safeViewportRect)
+        => FollowCore(riderPosition, forward, delta, riderBikeLocalBounds, riderRootTransform, true,
+            safeViewportRect, riderBikeLocalProjectionCorners);
 
     private void FollowCore(Vector3 riderPosition, Vector3 forward, double delta, Aabb riderBikeBounds,
-        Transform3D boundsTransform, bool transformBounds, Rect2 safeViewportRect)
+        Transform3D boundsTransform, bool transformBounds, Rect2 safeViewportRect, Vector3[]? projectionCorners)
     {
         _recoveryReason = "none";
         var hasVisualBounds = riderBikeBounds.Size.LengthSquared() > 1e-4f;
@@ -97,6 +103,13 @@ public partial class ChaseCamera : Camera3D
                 _frameBoundsCorners[i] = transformBounds ? boundsTransform * point : point;
             }
         }
+        var projectedPoints = FitsVisualBounds && projectionCorners is { Length: > 0 }
+            ? projectionCorners
+            : _frameBoundsCorners;
+        if (_frameProjectionCorners.Length != projectedPoints.Length)
+            Array.Resize(ref _frameProjectionCorners, projectedPoints.Length);
+        for (var i = 0; i < projectedPoints.Length; i++)
+            _frameProjectionCorners[i] = transformBounds ? boundsTransform * projectedPoints[i] : projectedPoints[i];
         var riderAnchor = new System.Numerics.Vector3(riderPosition.X,riderPosition.Y,riderPosition.Z);
         var routeForward = new System.Numerics.Vector3(forward.X,forward.Y,forward.Z);
         var follow = ChaseCameraMath.FollowPosition(riderAnchor, routeForward, _view);
@@ -180,7 +193,7 @@ public partial class ChaseCamera : Camera3D
             : _lookTarget.Lerp(lookTarget, weight);
         LookAt(_lookTarget, Vector3.Up);
         if (FitsVisualBounds && hasVisualBounds)
-            CenterProjectedBounds(_frameBoundsCorners, safeViewportRect);
+            CenterProjectedBounds(_frameProjectionCorners, safeViewportRect);
         _snap = false;
     }
 

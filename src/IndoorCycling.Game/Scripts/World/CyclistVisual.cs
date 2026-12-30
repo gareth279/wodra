@@ -161,6 +161,7 @@ public partial class CyclistVisual : Node3D
     private double _leanRadians;
     private bool _built;
     private Aabb? _stableLocalVisualBounds;
+    private Vector3[]? _stableLocalVisualBoundsPoints;
     private int _approximateTriangleCount = 2200;
 
     public bool UsesImportedModel { get; private set; }
@@ -233,7 +234,11 @@ public partial class CyclistVisual : Node3D
         if (_stableLocalVisualBounds is { } cached) return cached;
         var minimum = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
-        AccumulateLocalBounds(this, GlobalTransform.AffineInverse(), ref minimum, ref maximum);
+        foreach (var point in GetStableLocalVisualBoundsPoints())
+        {
+            minimum = minimum.Min(point);
+            maximum = maximum.Max(point);
+        }
         if (!float.IsFinite(minimum.X) || !float.IsFinite(maximum.X))
         {
             _stableLocalVisualBounds = new Aabb(new Vector3(-.65f, -.1f, -1f), new Vector3(1.3f, 1.9f, 2f));
@@ -245,10 +250,27 @@ public partial class CyclistVisual : Node3D
         return _stableLocalVisualBounds.Value;
     }
 
-    private static void AccumulateLocalBounds(Node node, Transform3D rootInverse,
-        ref Vector3 minimum, ref Vector3 maximum)
+    /// <summary>Cached model-space corners of visible mesh bounds for exact screen-space camera centering.</summary>
+    public Vector3[] GetStableLocalVisualBoundsPoints()
     {
-        if (node is GeometryInstance3D geometry)
+        if (_stableLocalVisualBoundsPoints is { } cached) return cached;
+        var points = new System.Collections.Generic.List<Vector3>(128);
+        AccumulateLocalBoundsPoints(this, this, GlobalTransform.AffineInverse(), points);
+        if (points.Count == 0)
+        {
+            var fallback = new Aabb(new Vector3(-.65f, -.1f, -1f), new Vector3(1.3f, 1.9f, 2f));
+            for (var i = 0; i < 8; i++)
+                points.Add(fallback.Position + new Vector3((i & 1) == 0 ? 0 : fallback.Size.X,
+                    (i & 2) == 0 ? 0 : fallback.Size.Y, (i & 4) == 0 ? 0 : fallback.Size.Z));
+        }
+        _stableLocalVisualBoundsPoints = points.ToArray();
+        return _stableLocalVisualBoundsPoints;
+    }
+
+    private static void AccumulateLocalBoundsPoints(Node node, Node visibilityRoot, Transform3D rootInverse,
+        System.Collections.Generic.List<Vector3> points)
+    {
+        if (node is GeometryInstance3D geometry && IsVisibleWithinRider(geometry, visibilityRoot))
         {
             var box = geometry.GetAabb();
             var localTransform = rootInverse * geometry.GlobalTransform;
@@ -256,12 +278,27 @@ public partial class CyclistVisual : Node3D
             {
                 var local = box.Position + new Vector3((i & 1) == 0 ? 0 : box.Size.X,
                     (i & 2) == 0 ? 0 : box.Size.Y, (i & 4) == 0 ? 0 : box.Size.Z);
-                var point = localTransform * local;
-                minimum = minimum.Min(point);
-                maximum = maximum.Max(point);
+                points.Add(localTransform * local);
             }
         }
-        foreach (Node child in node.GetChildren()) AccumulateLocalBounds(child, rootInverse, ref minimum, ref maximum);
+        foreach (Node child in node.GetChildren())
+            AccumulateLocalBoundsPoints(child, visibilityRoot, rootInverse, points);
+    }
+
+    private static bool IsVisibleWithinRider(Node node, Node visibilityRoot)
+    {
+        for (Node? current = node; current is not null; current = current.GetParent())
+        {
+            if (current is VisualInstance3D visual && !visual.Visible) return false;
+            if (current == visibilityRoot) return true;
+        }
+        return false;
+    }
+
+    private void InvalidateStableLocalVisualBounds()
+    {
+        _stableLocalVisualBounds = null;
+        _stableLocalVisualBoundsPoints = null;
     }
 
     private static void AccumulateVisibleBounds(Node node, ref Vector3 minimum, ref Vector3 maximum)
@@ -288,6 +325,7 @@ public partial class CyclistVisual : Node3D
     {
         foreach (var part in _helmetParts)
             part.Visible = visible;
+        InvalidateStableLocalVisualBounds();
     }
 
     public void Build(int visualVariant = 0)

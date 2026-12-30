@@ -119,10 +119,15 @@ public partial class CyclistVisual
             : _roadMeshes ??= BuildKit(false, pivot, hub, paint);
         kit.AddChild(new MeshInstance3D { Name = "FixedKit", Mesh = meshes.Frame });
         _steerer.AddChild(new MeshInstance3D { Name = "ForkKit", Mesh = meshes.Fork, Position = -pivot });
-        if (!trail) return;
+        if (!trail)
+        {
+            InvalidateStableLocalVisualBounds();
+            return;
+        }
         foreach (var wheel in new[] { _frontWheel, _rearWheel })
             wheel.AddChild(new MeshInstance3D { Mesh = TrailTyre, Rotation = new Vector3(0,0,Mathf.Pi/2), MaterialOverride = TyreMaterial });
         _trailPose = new TrailPose(_rigidHelmetSkeleton!, GetTransformRelativeToCyclist(_rigidHelmetSkeleton!), pivot);
+        InvalidateStableLocalVisualBounds();
     }
 
     private Node3D? _steerer;

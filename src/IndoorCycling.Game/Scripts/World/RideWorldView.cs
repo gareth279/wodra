@@ -299,7 +299,7 @@ public partial class RideWorldView : Node3D
         _camera.Current = true;
         UpdateSceneryCollisionForDistance(_session.CurrentRideState.DistanceMeters);
         _camera.Follow(_rider.GlobalPosition, ProceduralRoad.ToGodot(_lastPose.Forward), 0,
-            _rider.GetStableLocalVisualBounds(), _rider.GlobalTransform,
+            _rider.GetStableLocalVisualBounds(), _rider.GetStableLocalVisualBoundsPoints(), _rider.GlobalTransform,
             _hudController?.GetCameraSafeViewportRect() ?? new Rect2(0, 0, 1, 1));
     }
 
@@ -692,7 +692,8 @@ public partial class RideWorldView : Node3D
         var cameraSafeRect = _camera.FitsVisualBounds
             ? _hudController?.GetCameraSafeViewportRect() ?? new Rect2(0, 0, 1, 1)
             : new Rect2(0, 0, 1, 1);
-        _camera.Follow(position, forward, delta, inspectionBounds, _rider.GlobalTransform, cameraSafeRect);
+        _camera.Follow(position, forward, delta, inspectionBounds,
+            _rider.GetStableLocalVisualBoundsPoints(), _rider.GlobalTransform, cameraSafeRect);
         if (!_automaticTrailCompletionRequested && _loadedRoute is { RouteType: "Point-to-Point" } openRoute
             && distance >= openRoute.DistanceMeters && !_session.IsRidePaused)
         {
