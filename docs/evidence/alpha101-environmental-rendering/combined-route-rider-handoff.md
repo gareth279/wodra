@@ -1,9 +1,9 @@
 # WODRA Alpha.101 — Combined route and rider review handoff
 
-**Branch:** `codex/alpha-101-vegetation`  
-**Pull request:** [#197](https://github.com/gareth279/wodra/pull/197) (draft, open)  
-**Alpha.100 baseline:** `ab49bd0fd2f1d28236d05d4c72cc935a4b7d22dd`  
-**Review scope:** shared environmental rollout on all nine playable routes; integrated road/MTB rider visual pilot; no route geometry regeneration.
+- **Branch:** `codex/alpha-101-vegetation`
+- **Pull request:** [#197](https://github.com/gareth279/wodra/pull/197) (draft, open)
+- **Alpha.100 baseline:** `ab49bd0fd2f1d28236d05d4c72cc935a4b7d22dd`
+- **Review scope:** shared environmental rollout on all nine playable routes; integrated road/MTB rider visual pilot; no route geometry regeneration.
 
 ## Executive summary
 
