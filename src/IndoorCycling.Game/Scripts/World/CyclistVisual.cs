@@ -170,6 +170,9 @@ public partial class CyclistVisual : Node3D
         var jersey = JerseyColor(jerseyColor);
         _outfitMaterial?.SetShaderParameter("jersey_color", jersey);
         _zipperMaterial?.SetShaderParameter("jersey_color", jersey);
+        _pilotKit?.SetShaderParameter("jersey_color", jersey);
+        if (_pilotShell != null) _pilotShell.AlbedoColor = helmetColor == "Original purple/blue"
+            ? new Color("514aa6") : HelmetColor(helmetColor);
         _helmetShellMaterial?.SetShaderParameter("shell_color", HelmetColor(helmetColor));
         if (_helmetShellMaterial is not null && helmetColor == "Original purple/blue" &&
             _rigidHelmetPose is not null && FindFirstNode<MeshInstance3D>(_rigidHelmetPose) is { } mesh)
@@ -510,24 +513,27 @@ public partial class CyclistVisual : Node3D
         var human = FindModelNode<MeshInstance3D>(instance, "Human")
             ?? throw new InvalidOperationException("Imported rider is missing the weighted Human mesh for fitted garments.");
         RemoveLegacyGarmentDetails(instance);
+        var pilot = OS.GetEnvironment("WODRA_VISUAL_PILOT");
         var frontWheelInModel = TransformToAncestor(_frontWheel, instance).Origin;
         var rearWheelInModel = TransformToAncestor(_rearWheel, instance).Origin;
         RiderGarmentMeshBuilder.Attach(human, skeleton,
-            (frontWheelInModel - rearWheelInModel).Normalized(), instance);
-        ReplaceGeneratedShortsWithAuthoredCorrection(instance, human, skeleton);
+            (frontWheelInModel - rearWheelInModel).Normalized(), instance, pilot is "road" or "mtb");
+        ReplaceGeneratedShortsWithAuthoredCorrection(instance, human, skeleton, pilot is "road" or "mtb");
 
         // Imported bike assets own their frame finish and material groups.
         // The palette override remains available to the generated fallback,
         // but would erase the authored source-bike materials on this model.
         ApplyImportedRiderMaterials(instance);
         CollectHelmetParts(instance);
-        AttachRigidHelmet(instance, skeleton);
+        if (pilot is "road" or "mtb") AttachPilotHelmet(skeleton, pilot == "mtb");
+        else AttachRigidHelmet(instance, skeleton);
+        if (pilot is "road" or "mtb") ApplyVisualPilot(instance, pilot == "mtb");
         _approximateTriangleCount = CountTriangles(instance);
         return true;
     }
 
     private static void ReplaceGeneratedShortsWithAuthoredCorrection(Node root, MeshInstance3D human,
-        Skeleton3D targetSkeleton)
+        Skeleton3D targetSkeleton, bool smoothBib)
     {
         var packed = ResourceLoader.Load<PackedScene>(CorrectedShortsPath)
             ?? throw new InvalidOperationException($"Corrected bib shorts are missing: {CorrectedShortsPath}.");
@@ -542,6 +548,7 @@ public partial class CyclistVisual : Node3D
         if (sourceShorts.Mesh is not ArrayMesh sourceArray || sourceShorts.Skin is null || human.Skin is null)
             throw new InvalidOperationException("Corrected shorts and Human production Skin are required.");
 
+        int spineBind = -1;
         var bindRemap = new int[sourceShorts.Skin.GetBindCount()];
         for (var sourceBind = 0; sourceBind < bindRemap.Length; sourceBind++)
         {
@@ -555,6 +562,7 @@ public partial class CyclistVisual : Node3D
                 human.Skin.GetBindBone(index) == targetBone || human.Skin.GetBindName(index).ToString() == boneName, -1);
             if (targetBind < 0) throw new InvalidOperationException($"Production Human Skin has no bind for '{boneName}'.");
             bindRemap[sourceBind] = targetBind;
+            if (boneName == "spine05") spineBind = targetBind;
         }
 
         var corrected = new ArrayMesh { ResourceName = "Bib shorts | Blender centreline correction" };
@@ -569,6 +577,7 @@ public partial class CyclistVisual : Node3D
                 bones[index] = bindRemap[bones[index]];
             }
             arrays[(int)Mesh.ArrayType.Bones] = bones;
+            if (smoothBib) ShapeBib(arrays, spineBind);
             var output = corrected.GetSurfaceCount();
             corrected.AddSurfaceFromArrays(sourceArray.SurfaceGetPrimitiveType(surface), arrays);
             corrected.SurfaceSetMaterial(output, sourceArray.SurfaceGetMaterial(surface));
@@ -875,7 +884,9 @@ public partial class CyclistVisual : Node3D
         var terminalSample = 1.0 / ImportedPedalSamplesPerRevolution;
         var cycleLength = Math.Max(0.0, (_pedalCycleAnimation.Length - terminalSample) / 3.0);
         var animationPhase = CyclistAnimationMath.WrapAngle(phase + ImportedAnimationPhaseOffset);
+        _trailPose?.Restore();
         _riderAnimationPlayer.Seek((animationPhase / Math.Tau) * cycleLength, true);
+        _trailPose?.Fit(_steerer!.Transform);
         UpdateRigidHelmetPoseForCurrentFrame();
     }
 
@@ -1004,6 +1015,7 @@ public partial class CyclistVisual : Node3D
         GlobalPosition=routePosition;
         LookAt(routePosition+routeForward,Vector3.Up);
         RotateObjectLocal(Vector3.Back,(float)_leanRadians);
+        if (_steerer != null) _steerer.Quaternion = new Quaternion(_steerAxis, Mathf.Clamp((float)_leanRadians * .22f, -.045f, .045f));
         if (!UsesImportedModel)
             _upperBody.Position = _upperBodyRestPosition + new Vector3(0, paused ? 0 : (float)(.003 * Math.Sin(_crankAngle * 2) * Math.Clamp(_animatedCadenceRpm / 90, 0, 1)), 0);
         UpdatePedalingGeometry();
