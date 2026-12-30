@@ -1,23 +1,28 @@
-# Alpha.101 environmental rendering pilot
+# Alpha.101 environmental rendering evidence
 
-These six compressed contact sheets are the review set for the two bounded 500 m reference sections. They compare Alpha.100, the first and second Alpha.101 passes, and the revised pilot, plus current Low/Medium and scenery-detail views. Every source screenshot is 1920 × 1080 and was captured outside the timed traversal measurements.
+The current review checkpoint combines the shared environment rollout on all nine playable routes with the Alpha.101 rider/bike visual pilot. It remains a draft PR and is not release-ready. The P620 Medium matrix met the 60 FPS p95 budget on all nine routes. UHD 630 Low misses 30 FPS p95 at 1080p on Signal Hill Big Easy; the 720p Signal Hill fallback met the target. The combined production camera review also has one unresolved centering failure compared with a passing Alpha.100 control.
 
-## Signal Hill Big Easy MTB — 3240–3740 m
+Read the [combined route and rider review handoff](combined-route-rider-handoff.md) for root-cause findings, classification rules, complete performance matrices, licenses and validation results.
+
+## Nine-route review
+
+- [Alpha.100 versus combined Alpha.101, P620 Medium](nine-route-alpha100-vs-combined-alpha101-p620-medium.jpg)
+- [Low versus Medium rider-camera comparison](pilot-low-vs-medium-final-rider-camera.jpg) — Low is Intel UHD 630 Mobile/Vulkan; Medium is Quadro P620 Compatibility/OpenGL3.
+
+## Woodland and dryland pilot evidence
+
+Each earlier four-pass sheet shows six matched locations across Alpha.100 and three Alpha.101 passes. Source screenshots are 1920×1080 and timed traversal capture was separate.
+
+### Signal Hill Big Easy MTB
 
 - [Four-pass rider-camera comparison](signal-hill-four-pass-medium-rider-camera.jpg)
 - [Low versus Medium, HUD-free](signal-hill-low-vs-medium-hud-free.jpg)
-- [Revised Medium rider, scenery and vegetation detail](signal-hill-medium-detail-and-scenery.jpg)
+- [Scenery and vegetation details](signal-hill-medium-detail-and-scenery.jpg)
 
-## Otago Central Rail Trail — 10100–10600 m
+### Otago Central Rail Trail
 
 - [Four-pass rider-camera comparison](central-rail-trail-four-pass-medium-rider-camera.jpg)
 - [Low versus Medium, HUD-free](central-rail-trail-low-vs-medium-hud-free.jpg)
-- [Revised Medium rider, scenery and vegetation detail](central-rail-trail-medium-detail-and-scenery.jpg)
+- [Scenery and vegetation details](central-rail-trail-medium-detail-and-scenery.jpg)
 
-## Review status
-
-The revised pilot improves plant geometry, terrain palette and dryland detail. It is **not ready for rollout or release**. Signal Hill still reads as a planted hillside band and its Medium P620 p95 frame time is 16.71 ms against a 16.67 ms 60 FPS budget. Central Otago remains too uniform, although its measured P620 Medium p95 is 7.25 ms. The full report records the remaining visual defects, performance and memory measurements, licensing, methods and exact local validation results.
-
-Full-resolution PNGs, the 72-image source index, benchmark CSVs, logs and the complete report are retained under `D:\wodra_dev\investigation\wodra-alpha-101-vegetation\`. No 30–60 second ride video was captured; the review harness limits clips to 300 frames (5 seconds at 60 FPS).
-
-The pilot is limited to these two sections. No other route received the environmental rollout. PR #197 remains draft and open for owner visual review.
+Full-resolution captures, benchmark runs, regression logs and the external investigation report are retained in `D:\wodra_dev\investigation\wodra-alpha-101-vegetation\review-candidate-2026-12-31\`. No 30–60 second traversal video was captured.
