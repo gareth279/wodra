@@ -195,13 +195,23 @@ jobs:
             throw 'Isolated production RideScreen workout review did not report a clean isolated pass.'
           }
           $gravelReviewLog = "$env:RUNNER_TEMP\wodra-gravel-review.log"
-          & .\tools\RunGravelRideScreenReview.ps1 -GodotExe $env:GODOT_PATH -Headless *> $gravelReviewLog
-          if ($LASTEXITCODE -ne 0) { throw 'Isolated production RideScreen gravel review failed.' }
+          $gravelReviewExitCode = 0
+          try {
+            & .\tools\RunGravelRideScreenReview.ps1 -GodotExe $env:GODOT_PATH -Headless *> $gravelReviewLog
+            if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { $gravelReviewExitCode = $LASTEXITCODE }
+          }
+          catch {
+            $gravelReviewExitCode = if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { $LASTEXITCODE } else { 1 }
+            $_ | Out-String | Add-Content -LiteralPath $gravelReviewLog
+          }
           $gravelReviewOutput = Get-Content -LiteralPath $gravelReviewLog -Raw
-          if ($gravelReviewOutput -notmatch '\[GravelRideScreenReview\] PASS \d+ production assertions' -or
+          if ($gravelReviewExitCode -ne 0 -or
+              $gravelReviewOutput -notmatch '\[GravelRideScreenReview\] PASS \d+ production assertions' -or
               $gravelReviewOutput -notmatch 'road.*gravel.*velodrome.*road' -or
               $gravelReviewOutput -match 'SCRIPT ERROR:|\[GravelRideScreenReview\] FAIL:') {
-            throw 'Isolated production RideScreen gravel review did not report a clean environment-transition pass.'
+            Write-Output 'Gravel production review diagnostics (last 320 lines):'
+            Get-Content -LiteralPath $gravelReviewLog -Tail 320 | Write-Output
+            throw "Isolated production RideScreen gravel review failed (exit $gravelReviewExitCode); see diagnostics above."
           }
           $mountainBikeReviewLog = "$env:RUNNER_TEMP\wodra-mountain-bike-review.log"
           & .\tools\RunMountainBikeRideScreenReview.ps1 -GodotExe $env:GODOT_PATH -Headless *> $mountainBikeReviewLog

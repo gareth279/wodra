@@ -110,6 +110,23 @@ public static class VegetationAreaTreeGenerator
         return hash;
     }
 
+    /// <summary>
+    /// Derives a stable seed for one sample of a mapped feature. OSM ways such
+    /// as shelterbelts contain many placements with the same feature ID, so
+    /// including the quantized route-space position prevents every sample from
+    /// receiving the same species and scatter offset.
+    /// </summary>
+    public static ulong StableSampleSeed(string routeId, string source, long osmId,
+        string category, Vector3 position)
+    {
+        // Half-metre quantization avoids tiny conversion noise while preserving
+        // distinct positions for adjacent tree samples. Elevation is omitted so
+        // terrain resampling cannot reshuffle a mapped feature's appearance.
+        var xHalfMeters = (long)Math.Round(position.X * 2d, MidpointRounding.AwayFromZero);
+        var zHalfMeters = (long)Math.Round(position.Z * 2d, MidpointRounding.AwayFromZero);
+        return StableSeed(routeId, source, osmId, $"{category}|x2:{xHalfMeters}|z2:{zHalfMeters}");
+    }
+
     private static bool ClearOfRideable(RoadCorridorGeometry? corridor, Vector3 center, float radius)
     {
         if (corridor is null) return true;

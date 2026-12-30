@@ -7,15 +7,19 @@ using Godot;
 /// <summary>Offline LINZ terrain chunks, culled by physical distance from the rider.</summary>
 public partial class TerrainLayer : Node3D
 {
-    private const double VisibleRouteRadiusMeters = 1200;
+    private const double NearTerrainVisibleRadiusMeters = 1200;
+    private const double FarTerrainVisibleRadiusMeters = 3200;
+    private const double TerrainCollisionRadiusMeters = 1200;
+    private double _farTerrainVisibleRadiusMeters = 1200;
     private VisualRoute? _route;
     private readonly System.Collections.Generic.List<(Vector2 Center, bool Far, MeshInstance3D Mesh,
-        StaticBody3D CollisionBody)> _chunks = [];
+        StaticBody3D? CollisionBody)> _chunks = [];
     private double _routeLength;
     public int TerrainChunksLoaded => _chunks.Count;
     public int VisibleTerrainChunks { get; private set; }
     public double TerrainSpacingMeters { get; private set; }
     public double FarTerrainSpacingMeters { get; private set; }
+    public double CoverageRadiusMeters { get; private set; }
     public int NearTerrainChunks => _chunks.Count(c => !c.Far);
     public int FarTerrainChunks => _chunks.Count(c => c.Far);
     public int VisibleNearTerrainChunks { get; private set; }
@@ -24,6 +28,7 @@ public partial class TerrainLayer : Node3D
     public int RoadRefinedCellCount { get; private set; }
     public int RoadClearanceAdjustedVertices { get; private set; }
     public double BuildMilliseconds { get; private set; }
+    public bool HoldVisibilityForVisualProbe { get; set; }
 
     public bool Configure(VisualRoute route, string resourceName, string routeId,
         IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null,
@@ -36,6 +41,9 @@ public partial class TerrainLayer : Node3D
         _route = route;
         TerrainSpacingMeters = data.SpacingMeters;
         FarTerrainSpacingMeters = data.FarSpacingMeters;
+        CoverageRadiusMeters = Math.Max(data.NearRadiusMeters, data.FarRadiusMeters);
+        _farTerrainVisibleRadiusMeters = Math.Min(FarTerrainVisibleRadiusMeters,
+            Math.Max(data.NearRadiusMeters, data.FarRadiusMeters));
         var trailIntegration = discipline == RouteDiscipline.MountainBike
             ? TrailTerrainIntegrationProfile.MountainBike(TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters)
             : (TrailTerrainIntegrationProfile?)null;
@@ -43,9 +51,15 @@ public partial class TerrainLayer : Node3D
         RoadClearanceAdjustedVertices = built.AdjustedForRoadClearanceVertices;
         TerrainTriangleCount = built.TriangleCount;
         RoadRefinedCellCount = built.RoadRefinedCellCount;
-        var material = new StandardMaterial3D
+        // RouteSceneryLayer installs the shared terrain material after its
+        // deterministic biome and vegetation-contact maps have been built.
+        // Start with the generic vertex palette so there is no pilot-only
+        // material that gets immediately overwritten later in route setup.
+        Material material = new StandardMaterial3D
         {
-            AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true, Roughness = 1,
+            AlbedoColor = Colors.White,
+            VertexColorUseAsAlbedo = true,
+            Roughness = 1,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled
         };
         foreach (var chunk in built.Chunks)
@@ -102,6 +116,7 @@ public partial class TerrainLayer : Node3D
 
     public void UpdateForRideDistance(double distance)
     {
+        if (HoldVisibilityForVisualProbe) return;
         if (_routeLength <= 0 || _route is null) return;
         var rider = _route.GetPoseAtDistance(distance).Position;
         VisibleTerrainChunks = 0;
@@ -110,9 +125,13 @@ public partial class TerrainLayer : Node3D
         {
             var dx = chunk.Center.X - rider.X;
             var dz = chunk.Center.Y - rider.Z;
-            var visible = dx * dx + dz * dz <= VisibleRouteRadiusMeters * VisibleRouteRadiusMeters;
+            var distanceSquared = dx * dx + dz * dz;
+            var visibleRadius = chunk.Far ? _farTerrainVisibleRadiusMeters : NearTerrainVisibleRadiusMeters;
+            var visible = distanceSquared <= visibleRadius * visibleRadius;
             chunk.Mesh.Visible = visible;
-            chunk.CollisionBody.CollisionLayer = visible ? 1u << 1 : 0;
+            if (chunk.CollisionBody is { } collisionBody)
+                collisionBody.CollisionLayer = distanceSquared <= TerrainCollisionRadiusMeters * TerrainCollisionRadiusMeters
+                    ? 1u << 1 : 0;
             if (visible) { VisibleTerrainChunks++; if (chunk.Far) VisibleFarTerrainChunks++; else VisibleNearTerrainChunks++; }
         }
     }

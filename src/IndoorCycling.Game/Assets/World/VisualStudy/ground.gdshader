@@ -10,7 +10,10 @@ uniform float terrain_edge_metres = 16.0;
 uniform float detail_strength = 0.7;
 uniform float normal_strength = 0.35;
 uniform float edge_blend_strength = 0.0;
+uniform float edge_transition_width = 0.72;
 uniform vec3 terrain_edge_tint = vec3(1.0);
+uniform vec3 terrain_edge_base = vec3(0.46, 0.48, 0.36);
+uniform float terrain_edge_texture_mix = 0.42;
 uniform int surface_profile = 0;
 uniform bool use_surface_detail_maps = true;
 varying vec3 world;
@@ -33,17 +36,19 @@ void fragment() {
         float wheel_wear = max(left_track, right_track);
         surface *= 1.0 - wheel_wear * 0.035;
     } else if (surface_profile == 2) {
-        float edge_noise = (macro - 0.5) * 0.10
-            + sin(UV.y * 0.29 + sin(UV.y * 0.073) * 1.6) * 0.02;
+        float edge_noise = (macro - 0.5) * 0.20
+            + sin(UV.y * 0.29 + sin(UV.y * 0.073) * 1.6) * 0.045;
         float distance_from_edge = min(UV.x, 1.0 - UV.x) * 2.0;
         float edge_amount = 1.0 - smoothstep(0.045 + edge_noise, 0.30 + edge_noise, distance_from_edge);
         float worn_center = 1.0 - smoothstep(0.055, 0.21, abs(UV.x - 0.5));
         surface *= 1.0 - edge_amount * 0.035 + worn_center * 0.025;
         if (edge_blend_strength > 0.0) {
-            vec3 terrain_edge = vec3(0.42, 0.47, 0.31) * terrain_edge_tint;
+            vec3 terrain_edge = terrain_edge_base;
             if (use_surface_detail_maps)
-                terrain_edge = texture(terrain_edge_map, world.xz / terrain_edge_metres).rgb * terrain_edge_tint;
-            float transition = (1.0 - smoothstep(0.0, 0.32, distance_from_edge)) * edge_blend_strength;
+                terrain_edge = mix(terrain_edge_base,
+                    texture(terrain_edge_map, world.xz / terrain_edge_metres).rgb * terrain_edge_tint,
+                    terrain_edge_texture_mix);
+            float transition = (1.0 - smoothstep(0.0, edge_transition_width, distance_from_edge)) * edge_blend_strength;
             surface = mix(surface, terrain_edge, transition);
         }
     }

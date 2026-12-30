@@ -23,6 +23,8 @@ public partial class VegetationLayer : Node3D
     private float _farTreeDistanceMeters = 210;
     private bool _wrapsAtRouteEnd;
     private double _lastDebugReportedDistanceMeters = double.NegativeInfinity;
+    private double _lastRideDistanceMeters;
+    private (double StartMeters, double EndMeters)? _landscapeFieldPilotRange;
     private int _currentVisibleTreeInstances;
     private int _currentVisibleTreeTriangles;
 
@@ -139,8 +141,10 @@ public partial class VegetationLayer : Node3D
                 }
             }
             var nearest = routeIndex.Nearest(new System.Numerics.Vector3(position.X, position.Y, position.Z));
-            var kind = tree.TreeType.Equals("conifer", StringComparison.OrdinalIgnoreCase) ? "conifer" : "broadleaf";
-            var seed = VegetationAreaTreeGenerator.StableSeed(route.Id, tree.Source, tree.OsmId, kind);
+            var kind = tree.Source.Equals("tree-row", StringComparison.OrdinalIgnoreCase) ? "poplar"
+                : tree.TreeType.Equals("conifer", StringComparison.OrdinalIgnoreCase) ? "conifer" : "broadleaf";
+            var seed = VegetationAreaTreeGenerator.StableSampleSeed(route.Id, tree.Source,
+                tree.OsmId, kind, position);
             mappedTrees.Add(new VegetationTreePlacement(kind, position, (float)tree.HeightMeters,
                 canopyRadius, nearest.DistanceMeters, seed, seed, false));
         }
@@ -202,11 +206,11 @@ public partial class VegetationLayer : Node3D
                         GroundTrianglesClippedAgainstRoads++;
                         continue;
                     }
-                    surface.SetColor(color);
+                    surface.SetColor(WodraWorldStyle.CompatibilityVertexColor(color));
                     surface.AddVertex(new Vector3(a.X, a.Y, a.Z));
-                    surface.SetColor(color);
+                    surface.SetColor(WodraWorldStyle.CompatibilityVertexColor(color));
                     surface.AddVertex(new Vector3(b.X, b.Y, b.Z));
-                    surface.SetColor(color);
+                    surface.SetColor(WodraWorldStyle.CompatibilityVertexColor(color));
                     surface.AddVertex(new Vector3(c.X, c.Y, c.Z));
                     retainedTriangles++;
                 }
@@ -225,26 +229,18 @@ public partial class VegetationLayer : Node3D
 
         var treeGroups = renderedTrees.GroupBy(item => Chunk(item.RouteDistanceMeters)).OrderBy(group => group.Key);
         foreach (var group in treeGroups)
-        foreach (var type in new[] { "conifer", "broadleaf" })
+        foreach (var type in new[] { "conifer", "broadleaf", "poplar" })
         {
             var selected = group.Where(item => item.Kind == type).OrderBy(item => item.Seed).ToArray();
             if (selected.Length == 0) continue;
             var chunkPose = visualRoute.GetPoseAtDistance(CenterDistance(group.Key));
             var chunkOrigin = ToGodot(chunkPose.Position);
-            var transforms = selected.Select(item =>
+            var baseName = type switch
             {
-                // CanopyRadiusMeters is both the authored clearance envelope and
-                // the rendered footprint. Scaling by height here made tall trees
-                // wider than the corridor audit and the source data allowed.
-                var width = item.CanopyRadiusMeters * 2;
-                var yaw = (float)((item.Seed & 0xFFFFFFUL) / 16777216d * Mathf.Tau);
-                var depth = width * (.86f + ((item.Seed >> 24) & 0xFF) / 255f * .14f);
-                var basis = new Basis(Vector3.Up, yaw)
-                    .ScaledLocal(new Vector3(width, item.HeightMeters, depth));
-                return new Transform3D(basis, item.Position - chunkOrigin);
-            }).ToArray();
-            var colors = selected.Select(item => VegetationMeshLibrary.InstanceColor(type, item.Seed)).ToArray();
-            var baseName = type == "conifer" ? "ConiferTrees" : "BroadleafTrees";
+                "conifer" => "ConiferTrees",
+                "poplar" => "PoplarTrees",
+                _ => "BroadleafTrees"
+            };
             foreach (var variantGroup in selected.GroupBy(item =>
                 VegetationMeshLibrary.NearTreeVariantIndex(type, item.Seed)).OrderBy(item => item.Key))
             {
@@ -260,11 +256,12 @@ public partial class VegetationLayer : Node3D
                         item.HeightMeters / Math.Max(.01f, sourceSize.Y), depth / Math.Max(.01f, sourceSize.Z));
                     return new Transform3D(new Basis(Vector3.Up, yaw).ScaledLocal(scale), item.Position - chunkOrigin);
                 }).ToArray();
-                // The imported CC0 tree meshes carry authored bark and leaf
-                // materials. Keep their albedo intact; the procedural LODs still
-                // use per-instance colour variation below.
+                var nearUsesInstanceColor = !VegetationMeshLibrary.UsesImportedNearAsset(type);
+                var treeColors = nearUsesInstanceColor
+                    ? variantTrees.Select(item => VegetationMeshLibrary.InstanceColor(type, item.Seed)).ToArray()
+                    : null;
                 var node = CreateMultiMesh($"{baseName}Near{variantGroup.Key + 1}", nearMesh, null,
-                    nearTransforms);
+                    nearTransforms, treeColors);
                 node.Position = chunkOrigin;
                 node.VisibilityRangeEnd = _nearTreeDistanceMeters;
                 node.VisibilityRangeEndMargin = 10;
@@ -273,33 +270,64 @@ public partial class VegetationLayer : Node3D
                 _treeBatches.Add(node);
                 MultiMeshCount++;
                 AddNode(chunkNodes, group.Key, node);
+                // Keep the tree's scale, orientation and colour stable while
+                // dropping to a shared simplified mesh beyond the near band.
+                var mediumMesh = VegetationMeshLibrary.Get($"{type}#{variantGroup.Key}",
+                    VegetationDetailTier.Medium);
+                var mediumSize = mediumMesh.GetAabb().Size;
+                var mediumTransforms = variantTrees.Select(item =>
+                {
+                    var width = item.CanopyRadiusMeters * 2;
+                    var depth = width * (.86f + ((item.Seed >> 24) & 0xFF) / 255f * .14f);
+                    var yaw = (float)((item.Seed & 0xFFFFFFUL) / 16777216d * Mathf.Tau);
+                    var scale = new Vector3(width / Math.Max(.01f, mediumSize.X),
+                        item.HeightMeters / Math.Max(.01f, mediumSize.Y), depth / Math.Max(.01f, mediumSize.Z));
+                    return new Transform3D(new Basis(Vector3.Up, yaw).ScaledLocal(scale), item.Position - chunkOrigin);
+                }).ToArray();
+                var medium = CreateMultiMesh($"{baseName}Medium{variantGroup.Key + 1}",
+                    mediumMesh, null, mediumTransforms, treeColors);
+                medium.Position = chunkOrigin;
+                medium.VisibilityRangeBegin = Math.Max(0, _nearTreeDistanceMeters - 12);
+                medium.VisibilityRangeBeginMargin = 12;
+                medium.VisibilityRangeEnd = _mediumTreeDistanceMeters;
+                medium.VisibilityRangeEndMargin = 16;
+                medium.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                medium.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                AddChild(medium);
+                _mediumTreeBatches.Add(medium);
+                AddNode(chunkNodes, group.Key, medium);
+
             }
-
-            var medium = CreateMultiMesh(baseName + "Medium",
-                VegetationMeshLibrary.Get(type, VegetationDetailTier.Medium), null, transforms, colors);
-            medium.Position = chunkOrigin;
-            medium.VisibilityRangeBegin = Math.Max(0, _nearTreeDistanceMeters - 12);
-            medium.VisibilityRangeBeginMargin = 12;
-            medium.VisibilityRangeEnd = _mediumTreeDistanceMeters;
-            medium.VisibilityRangeEndMargin = 16;
-            medium.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
-            medium.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            AddChild(medium);
-            _mediumTreeBatches.Add(medium);
-            AddNode(chunkNodes, group.Key, medium);
-
-            var distant = CreateMultiMesh(baseName + "Far",
-                VegetationMeshLibrary.Get(type, VegetationDetailTier.Far), null, transforms, colors);
-            distant.Position = chunkOrigin;
-            distant.VisibilityRangeBegin = Math.Max(0, _mediumTreeDistanceMeters - 16);
-            distant.VisibilityRangeBeginMargin = 16;
-            distant.VisibilityRangeEnd = _farTreeDistanceMeters;
-            distant.VisibilityRangeEndMargin = 24;
-            distant.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
-            distant.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            AddChild(distant);
-            _distantTreeBatches.Add(distant);
-            AddNode(chunkNodes, group.Key, distant);
+            foreach (var variantGroup in selected.GroupBy(item =>
+                         VegetationMeshLibrary.NearTreeVariantIndex(type, item.Seed)).OrderBy(item => item.Key))
+            {
+                var variantTrees = variantGroup.ToArray();
+                var farMesh = VegetationMeshLibrary.Get($"{type}#{variantGroup.Key}",
+                    VegetationDetailTier.Far);
+                var sourceSize = farMesh.GetAabb().Size;
+                var farTransforms = variantTrees.Select(item =>
+                {
+                    var width = item.CanopyRadiusMeters * 2;
+                    var depth = width * (.86f + ((item.Seed >> 24) & 0xFF) / 255f * .14f);
+                    var yaw = (float)((item.Seed & 0xFFFFFFUL) / 16777216d * Mathf.Tau);
+                    var scale = new Vector3(width / Math.Max(.01f, sourceSize.X),
+                        item.HeightMeters / Math.Max(.01f, sourceSize.Y), depth / Math.Max(.01f, sourceSize.Z));
+                    return new Transform3D(new Basis(Vector3.Up, yaw).ScaledLocal(scale), item.Position - chunkOrigin);
+                }).ToArray();
+                var farColors = variantTrees.Select(item => VegetationMeshLibrary.InstanceColor(type, item.Seed)).ToArray();
+                var distant = CreateMultiMesh($"{baseName}Far{variantGroup.Key + 1}", farMesh, null,
+                    farTransforms, farColors);
+                distant.Position = chunkOrigin;
+                distant.VisibilityRangeBegin = Math.Max(0, _mediumTreeDistanceMeters - 16);
+                distant.VisibilityRangeBeginMargin = 16;
+                distant.VisibilityRangeEnd = _farTreeDistanceMeters;
+                distant.VisibilityRangeEndMargin = 24;
+                distant.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+                distant.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                AddChild(distant);
+                _distantTreeBatches.Add(distant);
+                AddNode(chunkNodes, group.Key, distant);
+            }
             chunkCenters[group.Key] = CenterDistance(group.Key);
         }
         foreach (var pair in chunkNodes.OrderBy(item => item.Key))
@@ -330,9 +358,18 @@ public partial class VegetationLayer : Node3D
     public void UpdateForRideDistance(double rideDistanceMeters)
     {
         if (_routeLengthMeters <= 0) return;
+        _lastRideDistanceMeters = rideDistanceMeters;
         var wrapped = _wrapsAtRouteEnd
             ? ((rideDistanceMeters % _routeLengthMeters) + _routeLengthMeters) % _routeLengthMeters
             : Math.Clamp(rideDistanceMeters, 0, _routeLengthMeters);
+        var pilotRange = _landscapeFieldPilotRange;
+        var suppressLegacyLayer = pilotRange is { } activeRange
+            && wrapped >= activeRange.StartMeters - _farTreeDistanceMeters
+            && wrapped <= activeRange.EndMeters + _farTreeDistanceMeters;
+        // The field replaces all legacy vegetation in its visible pilot window.
+        // Some source trees are authored as geometry outside the tree MultiMesh
+        // batches, so hiding only named tree batches leaves duplicate crowns.
+        Visible = !suppressLegacyLayer;
         var visible = 0;
         _currentVisibleTreeInstances = _currentVisibleTreeTriangles = 0;
         foreach (var chunk in _chunks)
@@ -340,19 +377,23 @@ public partial class VegetationLayer : Node3D
             var difference = Math.Abs(chunk.CenterDistanceMeters - wrapped);
             var along = _wrapsAtRouteEnd ? Math.Min(difference, _routeLengthMeters - difference) : difference;
             var show = along <= _visibleDistanceMeters;
-            foreach (var node in chunk.Nodes) node.Visible = show;
+            var suppressLegacyTrees = pilotRange is { } range
+                && chunk.CenterDistanceMeters >= range.StartMeters - _farTreeDistanceMeters - ChunkLengthMeters * .5
+                && chunk.CenterDistanceMeters <= range.EndMeters + _farTreeDistanceMeters + ChunkLengthMeters * .5;
+            foreach (var node in chunk.Nodes)
+                node.Visible = show && !(suppressLegacyTrees && IsTreeBatch(node));
             if (show) visible++;
             if (!show) continue;
             var tier = along <= _nearTreeDistanceMeters ? "Near"
                 : along <= _mediumTreeDistanceMeters ? "Medium"
                 : along <= _farTreeDistanceMeters ? "Far" : null;
-            if (tier is null) continue;
+            if (tier is null || suppressLegacyTrees) continue;
             foreach (var batch in chunk.Nodes.OfType<MultiMeshInstance3D>()
                          .Where(item => tier switch
                          {
                              "Near" => item.Name.ToString().Contains("TreesNear", StringComparison.Ordinal),
-                             "Medium" => item.Name.ToString().EndsWith("Medium", StringComparison.Ordinal),
-                             "Far" => item.Name.ToString().EndsWith("Far", StringComparison.Ordinal),
+                             "Medium" => item.Name.ToString().Contains("TreesMedium", StringComparison.Ordinal),
+                            "Far" => item.Name.ToString().Contains("TreesFar", StringComparison.Ordinal),
                              _ => false
                          }))
             {
@@ -373,21 +414,58 @@ public partial class VegetationLayer : Node3D
 #endif
     }
 
+    /// <summary>
+    /// Hides the older route-scattered tree batches within the visual reach of
+    /// a terrain-space pilot field. The field owns trees only for its bounded
+    /// pilot section; legacy scenery remains active elsewhere on the route.
+    /// </summary>
+    public void UseLandscapeFieldForPilotSection(double startMeters, double endMeters)
+    {
+        if (!double.IsFinite(startMeters) || !double.IsFinite(endMeters) || startMeters < 0
+            || endMeters <= startMeters || endMeters > _routeLengthMeters)
+            throw new ArgumentOutOfRangeException(nameof(startMeters), "Landscape field section must fit the loaded route.");
+        _landscapeFieldPilotRange = (startMeters, endMeters);
+        UpdateForRideDistance(_lastRideDistanceMeters);
+        var suppressedTrees = _chunks
+            .Where(chunk => chunk.CenterDistanceMeters >= startMeters - _farTreeDistanceMeters - ChunkLengthMeters * .5
+                && chunk.CenterDistanceMeters <= endMeters + _farTreeDistanceMeters + ChunkLengthMeters * .5)
+            .SelectMany(chunk => chunk.Nodes)
+            .Where(IsTreeBatch)
+            .ToArray();
+        foreach (var treeBatch in suppressedTrees) treeBatch.Visible = false;
+        // The generated field is the complete vegetation source in this
+        // bounded study. Hide this legacy layer now so non-MultiMesh source
+        // crowns cannot leak into the pilot before the next ride update applies
+        // the normal route-distance visibility policy.
+        Visible = false;
+        GD.Print($"[VegetationLayer] legacy tree batches suppressed within rendered pilot field " +
+            $"section={startMeters:F0}-{endMeters:F0}m reach={_farTreeDistanceMeters:F0}m " +
+            $"batches={suppressedTrees.Length} stillVisible={suppressedTrees.Count(batch => batch.Visible)}");
+    }
+
+    private static bool IsTreeBatch(Node3D node) => node is MultiMeshInstance3D
+        && (node.Name.ToString().Contains("TreesNear", StringComparison.Ordinal)
+            || node.Name.ToString().Contains("TreesMedium", StringComparison.Ordinal)
+            || node.Name.ToString().Contains("TreesFar", StringComparison.Ordinal));
+
     public void SetGraphicsQuality(string? quality, double rideDistanceMeters)
     {
         var profile = RouteSceneryLayer.NormalizeQuality(quality);
         (_treeDensityShare, _nearTreeDistanceMeters, _mediumTreeDistanceMeters, _farTreeDistanceMeters) = profile switch
         {
             "low" => (.46f, 40f, 78f, 128f),
-            "high" => (1f, 128f, 244f, 360f),
-            _ => (.78f, 72f, 144f, 224f)
+            "high" => (1f, 128f, 244f, 420f),
+            // Match the route scenery's medium tier so imported foliage changes
+            // to solid simplified silhouettes before the P620's shadow-heavy
+            // near range becomes fill-rate bound.
+            _ => (.78f, 56f, 132f, 260f)
         };
         _visibleDistanceMeters = _farTreeDistanceMeters + ChunkLengthMeters * .5;
         foreach (var batch in _treeBatches)
         {
             batch.Multimesh.VisibleInstanceCount = (int)MathF.Ceiling(batch.Multimesh.InstanceCount * _treeDensityShare);
             batch.VisibilityRangeEnd = _nearTreeDistanceMeters;
-            batch.CastShadow = profile == "high"
+            batch.CastShadow = profile != "low"
                 ? GeometryInstance3D.ShadowCastingSetting.On
                 : GeometryInstance3D.ShadowCastingSetting.Off;
         }
@@ -450,7 +528,8 @@ public partial class VegetationLayer : Node3D
         for (var i = 0; i < transforms.Count; i++)
         {
             multimesh.SetInstanceTransform(i, transforms[i]);
-            if (colors is not null) multimesh.SetInstanceColor(i, colors[i]);
+            if (colors is not null)
+                multimesh.SetInstanceColor(i, WodraWorldStyle.CompatibilityVertexColor(colors[i]));
         }
         return new MultiMeshInstance3D { Name = name, Multimesh = multimesh, MaterialOverride = material };
     }

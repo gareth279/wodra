@@ -22,9 +22,11 @@
     <EmbeddedResource Include="Data\Routes\otago-central-rail-trail-clyde-alexandra.route-points.json" LogicalName="Wodra.GameData.Routes.otago-central-rail-trail-clyde-alexandra.route-points.json" />
     <EmbeddedResource Include="Data\Routes\otago-central-rail-trail-clyde-alexandra.terrain.json" LogicalName="Wodra.GameData.Routes.otago-central-rail-trail-clyde-alexandra.terrain.json" />
     <EmbeddedResource Include="Data\Routes\otago-central-rail-trail-clyde-alexandra.vegetation.json" LogicalName="Wodra.GameData.Routes.otago-central-rail-trail-clyde-alexandra.vegetation.json" />
+    <EmbeddedResource Include="Data\Routes\otago-central-rail-trail-clyde-alexandra.environment-backdrop.json" LogicalName="Wodra.GameData.Routes.otago-central-rail-trail-clyde-alexandra.environment-backdrop.json" />
     <EmbeddedResource Include="Data\Routes\signal-hill-big-easy-mtb.route-points.json" LogicalName="Wodra.GameData.Routes.signal-hill-big-easy-mtb.route-points.json" />
     <EmbeddedResource Include="Data\Routes\signal-hill-big-easy-mtb.terrain.json" LogicalName="Wodra.GameData.Routes.signal-hill-big-easy-mtb.terrain.json" />
     <EmbeddedResource Include="Data\Routes\signal-hill-big-easy-mtb.vegetation.json" LogicalName="Wodra.GameData.Routes.signal-hill-big-easy-mtb.vegetation.json" />
+    <EmbeddedResource Include="Data\Routes\signal-hill-big-easy-mtb.environment-backdrop.json" LogicalName="Wodra.GameData.Routes.signal-hill-big-easy-mtb.environment-backdrop.json" />
     <EmbeddedResource Include="Data\Routes\wodra-xc-skills-loop.route-points.json" LogicalName="Wodra.GameData.Routes.wodra-xc-skills-loop.route-points.json" />
 	<EmbeddedResource Include="Data\Routes\levels-raceway-workout.route-points.json" LogicalName="Wodra.GameData.Routes.levels-raceway-workout.route-points.json" />
     <EmbeddedResource Include="Data\Routes\wodra-xc-skills-loop.terrain.json" LogicalName="Wodra.GameData.Routes.wodra-xc-skills-loop.terrain.json" />

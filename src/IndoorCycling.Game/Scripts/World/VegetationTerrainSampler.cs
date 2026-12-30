@@ -18,7 +18,6 @@ public sealed class VegetationTerrainSampler
         _routeRoot = routeRoot;
         foreach (var layer in routeRoot.GetChildren().OfType<Node3D>().Where(child => child is TerrainLayer))
             foreach (var mesh in layer.GetChildren().OfType<MeshInstance3D>()) AddMesh(_terrain, mesh);
-
         foreach (var mesh in routeRoot.GetChildren().OfType<MeshInstance3D>()
                      .Where(item => item.Name == "Ground"))
             AddMesh(_fallback, mesh);
