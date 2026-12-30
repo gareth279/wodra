@@ -95,6 +95,10 @@ try {
     $sceneArgs = @('--path', $project, '--scene', $ScenePath, '--log-file', $reviewLog)
     if ($Headless) { $sceneArgs = @('--headless') + $sceneArgs }
     if ($ForceWindowsDisplay) { $sceneArgs = @('--display-driver', 'windows', '--rendering-driver', 'opengl3') + $sceneArgs }
+    # The production review sequentially loads road, gravel, and velodrome environments.
+    # Keep the process bound generous enough for cold or busy Windows runners, while
+    # still terminating a genuinely stuck scene and preserving its diagnostics.
+    $sceneTimeoutMilliseconds = 240000
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $godot
     $startInfo.WorkingDirectory = $project
@@ -117,6 +121,7 @@ try {
         appData = $appData
         localAppData = $localAppData
         temp = $tempRoot
+        timeoutMilliseconds = $sceneTimeoutMilliseconds
         startedUtc = $processStartedUtc.ToString('O')
     }
     $processMetadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $processInfoPath -Encoding utf8
@@ -124,7 +129,7 @@ try {
     $processMetadata.processId = $sceneProcess.Id
     $stdoutRead = $sceneProcess.StandardOutput.ReadToEndAsync()
     $stderrRead = $sceneProcess.StandardError.ReadToEndAsync()
-    $sceneTimedOut = -not $sceneProcess.WaitForExit(120000)
+    $sceneTimedOut = -not $sceneProcess.WaitForExit($sceneTimeoutMilliseconds)
     if ($sceneTimedOut) {
         # A missing or unloadable Godot C# scene script used to leave the editor
         # running until the hosted job timed out. Stop only the process tree
@@ -138,7 +143,13 @@ try {
     $stderrText | Set-Content -LiteralPath $stderrLog -Encoding utf8 -NoNewline
     $sceneProcess.WaitForExit()
     $processMetadata.exitCode = $sceneProcess.ExitCode
+    $processMetadata.timedOut = $sceneTimedOut
     $processMetadata.elapsedMilliseconds = [int64]([DateTimeOffset]::UtcNow - $processStartedUtc).TotalMilliseconds
+    $processMetadata.stdoutBytes = [System.Text.Encoding]::UTF8.GetByteCount($stdoutText)
+    $processMetadata.stderrBytes = [System.Text.Encoding]::UTF8.GetByteCount($stderrText)
+    $processMetadata.reviewLogBytes = if (Test-Path -LiteralPath $reviewLog) {
+        (Get-Item -LiteralPath $reviewLog).Length
+    } else { 0 }
     $processMetadata | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $processInfoPath -Encoding utf8
     if ($sceneTimedOut -or $sceneProcess.ExitCode -ne 0) {
         foreach ($path in @($processInfoPath, $reviewLog, $stdoutLog, $stderrLog)) {
@@ -149,7 +160,7 @@ try {
             }
         }
         if ($sceneTimedOut) {
-            throw "Gravel production-scene review timed out after 120 seconds; logs: $reviewLog, $stdoutLog, $stderrLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
+            throw "Gravel production-scene review timed out after $($sceneTimeoutMilliseconds / 1000) seconds; logs: $reviewLog, $stdoutLog, $stderrLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
         }
         throw "Gravel production-scene review failed (exit $($sceneProcess.ExitCode)); logs: $reviewLog, $stdoutLog, $stderrLog; artifacts: $env:WODRA_REVIEW_OUTPUT"
     }
