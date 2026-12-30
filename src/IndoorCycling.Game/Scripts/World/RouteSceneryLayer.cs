@@ -111,21 +111,21 @@ public sealed class RouteSceneryLayer
             // changes to the opaque far tier sooner so the canopy remains full
             // without submitting thousands of detailed fern and leaf triangles.
             // Non-pilot scenery retains its existing budget.
-            "low" when _useLandscapeField => (.46f, .40f, .32f, 12f, 38f,
-                _biomeProfile == "woodland" ? 260f : 240f, 12f),
+            // Keep close ground cover at Low, but reduce the medium/far field
+            // footprint enough for integrated GPUs to sustain the 30 FPS path.
+            "low" when _useLandscapeField => (.30f, .18f, .08f, 8f, 22f, 130f, 4f),
             "low" => (.46f, .46f, .46f, 42f, 90f, 180f, 38f),
             "high" when _useLandscapeField => (1f, 1f, 1f, 128f, 320f,
                 _biomeProfile == "woodland" ? 760f : 640f, 176f),
             "high" => (1f, 1f, 1f, 128f, 320f, 520f, 176f),
             // The field uses distance-tiered meshes and short spatial batches.
-            // Keep the P620 medium canopy broad and readable, with High adding
-            // the vegetation shadow pass where the GPU budget allows it.
-            // Keep the highest geometry and density around the rider. The
-            // LINZ relief carries the horizon after the cheaper vegetation
-            // tiers end, leaving the P620 a clear frame-time budget.
+            // Keep the highest density close to the rider, then shed instances
+            // and switch to the opaque far silhouettes sooner so the P620 can
+            // hold 60 FPS while the terrain relief carries the horizon.
+            // High adds the vegetation shadow pass where the GPU budget allows.
             "medium" when _useLandscapeField && _biomeProfile == "dryland" =>
                 (.94f, .70f, .52f, 14f, 42f, 320f, 24f),
-            "medium" when _useLandscapeField => (.98f, .78f, .60f, 20f, 52f, 320f, 20f),
+            "medium" when _useLandscapeField => (.90f, .68f, .50f, 16f, 44f, 280f, 20f),
             _ => (.88f, .88f, .88f, 58f, 150f, 300f, 64f)
         };
         foreach (var batch in _nearBatches)
