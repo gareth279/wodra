@@ -160,11 +160,15 @@ public partial class CyclistVisual : Node3D
     private double _animatedCadenceRpm;
     private double _leanRadians;
     private bool _built;
+    private CyclistVisualStyle _visualStyle = CyclistVisualStyle.Road;
     private Aabb? _stableLocalVisualBounds;
     private Vector3[]? _stableLocalVisualBoundsPoints;
     private int _approximateTriangleCount = 2200;
 
     public bool UsesImportedModel { get; private set; }
+    public bool IsBuilt => _built;
+    public CyclistVisualStyle VisualStyle => _visualStyle;
+    public bool UsesEnhancedPresentation => UsesImportedModel && _visualStyle != CyclistVisualStyle.Legacy;
 
     public void SetCustomization(string jerseyColor, string helmetColor)
     {
@@ -328,15 +332,17 @@ public partial class CyclistVisual : Node3D
         InvalidateStableLocalVisualBounds();
     }
 
-    public void Build(int visualVariant = 0)
+    public void Build(int visualVariant = 0, CyclistVisualStyle visualStyle = CyclistVisualStyle.Road)
     {
         if (_built) return;
+        _visualStyle = visualStyle;
         _frameMaterial = FramePalette[Math.Abs(visualVariant) % FramePalette.Length];
         _jerseyMaterial = JerseyPalette[Math.Abs(visualVariant) % JerseyPalette.Length];
         if (TryBuildImportedModel())
         {
             _built = true;
             UsesImportedModel = true;
+            GD.Print($"[CyclistVisual] built style={_visualStyle} enhanced={UsesEnhancedPresentation} imported={UsesImportedModel}");
             UpdatePedalingGeometry();
 #if DEBUG
             ValidateImportedModelBounds();
@@ -344,6 +350,8 @@ public partial class CyclistVisual : Node3D
             return;
         }
         _built = true;
+        if (_visualStyle != CyclistVisualStyle.Legacy)
+            GD.PushWarning($"[CyclistVisual] Requested {_visualStyle} presentation, but '{ImportedModelPath}' did not satisfy the imported-rider contract; using the procedural fallback.");
         _bicycleModel = new Node3D { Name = "BicycleModel" };
         _riderModel = new Node3D { Name = "RiderModel" };
         AddChild(_bicycleModel);
@@ -551,21 +559,22 @@ public partial class CyclistVisual : Node3D
         var human = FindModelNode<MeshInstance3D>(instance, "Human")
             ?? throw new InvalidOperationException("Imported rider is missing the weighted Human mesh for fitted garments.");
         RemoveLegacyGarmentDetails(instance);
-        var pilot = OS.GetEnvironment("WODRA_VISUAL_PILOT");
+        var enhancedPresentation = _visualStyle != CyclistVisualStyle.Legacy;
+        var mountainBikePresentation = _visualStyle == CyclistVisualStyle.MountainBike;
         var frontWheelInModel = TransformToAncestor(_frontWheel, instance).Origin;
         var rearWheelInModel = TransformToAncestor(_rearWheel, instance).Origin;
         RiderGarmentMeshBuilder.Attach(human, skeleton,
-            (frontWheelInModel - rearWheelInModel).Normalized(), instance, pilot is "road" or "mtb");
-        ReplaceGeneratedShortsWithAuthoredCorrection(instance, human, skeleton, pilot is "road" or "mtb");
+            (frontWheelInModel - rearWheelInModel).Normalized(), instance, enhancedPresentation);
+        ReplaceGeneratedShortsWithAuthoredCorrection(instance, human, skeleton, enhancedPresentation);
 
         // Imported bike assets own their frame finish and material groups.
         // The palette override remains available to the generated fallback,
         // but would erase the authored source-bike materials on this model.
         ApplyImportedRiderMaterials(instance);
         CollectHelmetParts(instance);
-        if (pilot is "road" or "mtb") AttachPilotHelmet(skeleton, pilot == "mtb");
+        if (enhancedPresentation) AttachPilotHelmet(skeleton, mountainBikePresentation);
         else AttachRigidHelmet(instance, skeleton);
-        if (pilot is "road" or "mtb") ApplyVisualPilot(instance, pilot == "mtb");
+        if (enhancedPresentation) ApplyVisualPilot(instance, mountainBikePresentation);
         _approximateTriangleCount = CountTriangles(instance);
         return true;
     }

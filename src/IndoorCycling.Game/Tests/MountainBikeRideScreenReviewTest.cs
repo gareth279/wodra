@@ -21,6 +21,7 @@ public partial class MountainBikeRideScreenReviewTest : Node
     {
         try
         {
+            System.Environment.SetEnvironmentVariable("WODRA_VISUAL_PILOT", null);
             Directory.CreateDirectory(_output);
             _reviewScreen = GD.Load<PackedScene>("res://Scenes/RideScreen.tscn").Instantiate<Control>();
             var screen = _reviewScreen!;
@@ -159,6 +160,11 @@ public partial class MountainBikeRideScreenReviewTest : Node
             var geometry = world.RouteGeometry ?? throw new InvalidOperationException("MTB visual route failed to load.");
             var player = world.PlayerRider ?? throw new InvalidOperationException("Production MTB rider is missing.");
             var camera = world.InspectionCamera ?? throw new InvalidOperationException("Production MTB camera is missing.");
+            Assert(player.VisualStyle == CyclistVisualStyle.MountainBike && player.UsesEnhancedPresentation
+                && player.FindChild("ForkKit", true, false) is MeshInstance3D,
+                $"normal Start Ride selects the enhanced MTB rider and fork from route discipline with WODRA_VISUAL_PILOT unset (style={player.VisualStyle}, enhanced={player.UsesEnhancedPresentation})");
+            Assert(VisualPilotContacts.CheckEnhancedHelmet(player),
+                "the no-override MTB helmet follows the head bone, keeps both Y strap joins, includes the visor geometry, and clears the head through the pedal cycle");
             Assert(geometry.IsPointToPoint && geometry.ClosureCorrection.LengthSquared() < 1e-6f,
                 "the open centreline has no visual closure correction or synthetic lap seam");
             Assert(NumericsVector3.Distance(geometry.GetPoseAtDistance(mountainBike.DistanceMeters).Position,

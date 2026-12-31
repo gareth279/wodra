@@ -131,6 +131,11 @@ public partial class RiderFinishingSceneReviewTest : Node
     {
         try
         {
+            // This exhaustive review exercises the authored rigid helmet assembly.
+            // Enhanced no-override Road/MTB helmets are checked by the production
+            // RideScreen and VisualPilotContacts reviews instead.
+            System.Environment.SetEnvironmentVariable("WODRA_VISUAL_PILOT", "legacy");
+            GD.Print("[RiderFinishingSceneReviewTest] explicitly selecting Legacy to validate the rigid helmet assembly");
             _skipCaptures = System.Environment.GetEnvironmentVariable("WODRA_VISUAL_REVIEW_SKIP_CAPTURES") == "1";
             DisplayServer.WindowSetSize(new Vector2I(1500, 900));
             var output = System.Environment.GetEnvironmentVariable("WODRA_VISUAL_REVIEW_OUTPUT");
@@ -245,6 +250,8 @@ public partial class RiderFinishingSceneReviewTest : Node
                 if (child is CanvasItem overlay) overlay.Hide();
             var rider = world.PlayerRider;
             if (!rider.UsesImportedModel) throw new InvalidOperationException("RideScreen used the procedural rider fallback.");
+            if (rider.VisualStyle != CyclistVisualStyle.Legacy)
+                throw new InvalidOperationException($"Rigid helmet review expected an explicit Legacy rider but RideScreen selected {rider.VisualStyle}.");
             rider.SetCustomization("Teal", "Charcoal");
             // Match Blender frame 1 exactly (glTF t=0) while inspecting source
             // deformation. The ride clock is frozen below; seeking this imported

@@ -10,6 +10,18 @@ public partial class StreetFurnitureLayer : Node3D
     private const double ChunkLengthMeters = 400;
     private const double VisibleDistanceMeters = 900;
     private const double NearbyDistanceMeters = 100;
+    private static readonly Mesh BenchWoodMesh = BuildCombinedBoxes(
+        (new Vector3(1.25f,.075f,.12f),new Vector3(0,.48f,-.15f)),
+        (new Vector3(1.25f,.075f,.12f),new Vector3(0,.48f,0)),
+        (new Vector3(1.25f,.075f,.12f),new Vector3(0,.48f,.15f)),
+        (new Vector3(1.25f,.12f,.11f),new Vector3(0,.66f,.17f)),
+        (new Vector3(1.25f,.12f,.11f),new Vector3(0,.82f,.17f)),
+        (new Vector3(1.25f,.12f,.11f),new Vector3(0,.98f,.17f)));
+    private static readonly Mesh BenchFrameMesh = BuildCombinedBoxes(
+        (new Vector3(.09f,.44f,.09f),new Vector3(-.48f,.22f,0)),
+        (new Vector3(.09f,.44f,.09f),new Vector3(.48f,.22f,0)),
+        (new Vector3(.07f,.55f,.07f),new Vector3(-.48f,.71f,.15f)),
+        (new Vector3(.07f,.55f,.07f),new Vector3(.48f,.71f,.15f)));
     private sealed record Chunk(double CenterDistanceMeters, IReadOnlyList<Node3D> Nodes);
     private sealed record PlacedItem(RouteStreetFurnitureItemData Item, StreetFurnitureVisualPlacement Placement);
     public readonly record struct NearestFurnitureDebug(long OsmId,string Category,Godot.Vector3 SourcePosition,
@@ -136,9 +148,15 @@ public partial class StreetFurnitureLayer : Node3D
     private static IReadOnlyList<Part> Parts(string category)
     {
         var pole = new StandardMaterial3D { AlbedoColor = new Color(.24f,.25f,.24f), Roughness = 1 };
-        var sign = new StandardMaterial3D { AlbedoColor = category is "stop-sign" or "traffic-signal" ? new Color(.78f,.12f,.1f) : new Color(.9f,.8f,.48f), Roughness = 1 };
+        var sign = new StandardMaterial3D
+        {
+            AlbedoColor = category is "stop-sign" or "traffic-signal" ? new Color(.78f,.12f,.1f)
+                : category == "bus-stop" ? new Color(.19f,.39f,.52f) : new Color(.86f,.83f,.70f),
+            Roughness = 1
+        };
         var wood = new StandardMaterial3D { AlbedoColor = new Color(.43f,.28f,.15f), Roughness = 1 };
         var gray = new StandardMaterial3D { AlbedoColor = new Color(.34f,.36f,.37f), Roughness = 1 };
+        var lampGlass = new StandardMaterial3D { AlbedoColor = new Color(.92f,.82f,.58f), Roughness = .72f };
         var signalHousing = new StandardMaterial3D { AlbedoColor = new Color(.055f,.065f,.075f), Roughness = .9f };
         var signalRed = new StandardMaterial3D { AlbedoColor = new Color(.8f,.035f,.025f), Roughness = .45f };
         var signalAmber = new StandardMaterial3D { AlbedoColor = new Color(.95f,.48f,.025f), Roughness = .45f };
@@ -152,17 +170,32 @@ public partial class StreetFurnitureLayer : Node3D
                 new Vector3(.105f,.105f,.045f), new Vector3(0,y,.132f));
         return category switch
         {
-            "street-lamp" => [Cylinder("pole",pole,new(.12f,6,.12f),3), Box("lamp-head",sign,new(.8f,.12f,.2f),new(0,5.9f,-.28f))],
+            "street-lamp" => [Cylinder("pole",pole,new(.12f,6,.12f),3),
+                Box("lamp-arm",pole,new(.09f,.12f,.62f),new(0,5.72f,-.36f)),
+                Box("lamp-housing",gray,new(.50f,.15f,.30f),new(0,5.83f,-.65f)),
+                Box("lamp-diffuser",lampGlass,new(.38f,.035f,.21f),new(0,5.74f,-.65f))],
             "traffic-signal" => [Cylinder("pole",pole,new(.11f,4, .11f),2), Box("signal-housing",signalHousing,new(.30f,.92f,.24f),new(0,3.82f,0)),
                 Lens("signal-red",signalRed,4.12f),Lens("signal-amber",signalAmber,3.83f),Lens("signal-green",signalGreen,3.54f)],
             "stop-sign" or "give-way-sign" or "traffic-sign" => [Cylinder("pole",pole,new(.1f,2.3f,.1f),1.15f), Box("sign",sign,new(.72f,.72f,.09f),new(0,2.15f,0))],
             "bollard" => [Cylinder("bollard",sign,new(.26f,.85f,.26f),.425f)],
             "crossing" => [Cylinder("crossing-post",pole,new(.13f,1.8f,.13f),.9f), Box("crossing-marker",sign,new(.46f,.38f,.12f),new(0,1.65f,0))],
             "bus-stop" => [Cylinder("stop-pole",pole,new(.12f,2.7f,.12f),1.35f), Box("stop-plate",sign,new(.5f,.62f,.1f),new(0,2.45f,0))],
-            "bench" => [Box("seat",wood,new(1.25f,.14f,.45f),new(0,.48f,0)), Box("back",wood,new(1.25f,.52f,.12f),new(0,.78f,.17f)),
-                Box("left-leg",gray,new(.09f,.44f,.09f),new(-.48f,.22f,0)), Box("right-leg",gray,new(.09f,.44f,.09f),new(.48f,.22f,0))],
+            "bench" => [new("bench-slats",BenchWoodMesh,wood,Vector3.One,Vector3.Zero),
+                new("bench-frame",BenchFrameMesh,gray,Vector3.One,Vector3.Zero)],
             _ => [Cylinder("marker",gray,new(.16f,1,.16f),.5f)]
         };
+    }
+
+    private static Mesh BuildCombinedBoxes(params (Vector3 Size,Vector3 Offset)[] boxes)
+    {
+        var surface=new SurfaceTool();
+        surface.Begin(Mesh.PrimitiveType.Triangles);
+        foreach(var (size,offset) in boxes)
+            surface.AppendFrom(new BoxMesh { Size=size },0,new Transform3D(Basis.Identity,offset));
+        var mesh=new ArrayMesh();
+        surface.Commit(mesh);
+        surface.Dispose();
+        return mesh;
     }
 
     private static MultiMeshInstance3D CreateMultiMesh(string name, Mesh mesh, Material material, IReadOnlyList<Transform3D> transforms)

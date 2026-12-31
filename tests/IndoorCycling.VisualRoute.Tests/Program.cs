@@ -2193,6 +2193,7 @@ var tests = new (string Name, Action Run)[]
         Equal("gabled",roof.EffectiveRoofShape);Equal(4,roof.RoofTriangleCount);
         Near(6,roof.WallTopHeightMeters);Near(8,roof.Facade.Concat(roof.Roof).Max(p=>p.Y));
         Near(8,roof.Facade.Concat(roof.Roof).Max(p=>p.Y)-roof.Facade.Concat(roof.Roof).Min(p=>p.Y));
+        if(roof.FacadeBands.Length==0)throw new Exception("Multi-storey building did not receive subtle facade articulation.");
     }),
     ("sloped building footprints conform to terrain while retaining a level roofline", () =>
     {
@@ -2272,6 +2273,31 @@ var tests = new (string Name, Action Run)[]
         Equal(true, first.Windows.SequenceEqual(repeat.Windows));
         if (first.Windows.SequenceEqual(other.Windows))
             throw new Exception("Different OSM buildings received identical window geometry.");
+    }),
+    ("facade bands follow sampled ground and stay close to the mapped footprint", () =>
+    {
+        var ring=new[]{new Vector3(0,0,0),new Vector3(12,1,0),new Vector3(12,2,8),new Vector3(0,1,8),new Vector3(0,0,0)};
+        var mesh=BuildingMeshGeometry.BuildStyled(ring,9,"flat",0,3,false);
+        if(mesh.FacadeBands.Length==0)throw new Exception("Expected base and storey articulation on a multi-storey facade.");
+        foreach(var point in mesh.FacadeBands)
+        {
+            var distance=Enumerable.Range(0,ring.Length-1).Min(i=>PointSegmentDistanceXZ(point,ring[i],ring[i+1]));
+            if(distance>.03f)throw new Exception($"Facade band left the mapped footprint by {distance:F3} m.");
+            if(point.Y<0||point.Y>mesh.WallTopHeightMeters+2)throw new Exception("Facade band exceeded its terrain-following wall extent.");
+        }
+    }),
+    ("commercial facade piers are stable and remain attached to mapped walls", () =>
+    {
+        var ring=StyledRectangle(30,12);
+        var first=BuildingMeshGeometry.BuildStyled(ring,9,"flat",0,3,false,addFacadePiers:true);
+        var repeat=BuildingMeshGeometry.BuildStyled(ring,9,"flat",0,3,false,addFacadePiers:true);
+        if(first.FacadePiers.Length==0||!first.FacadePiers.SequenceEqual(repeat.FacadePiers))
+            throw new Exception("Commercial facade piers were absent or nondeterministic.");
+        foreach(var point in first.FacadePiers)
+        {
+            var distance=Enumerable.Range(0,ring.Length-1).Min(i=>PointSegmentDistanceXZ(point,ring[i],ring[i+1]));
+            if(distance>.05f)throw new Exception($"Facade pier left its mapped wall by {distance:F3} m.");
+        }
     }),
     ("buildings beyond detail radius remain plain", () =>
     {

@@ -10,6 +10,8 @@ public static class BuildingMeshGeometry
         Vector3[] Doors, Vector3[] GarageDoors, Vector3[] WeatherboardCourses, Vector3[] WindowFrames,
         string EffectiveRoofShape, float WallTopHeightMeters, int WindowCount)
     {
+        public Vector3[] FacadeBands { get; init; } = [];
+        public Vector3[] FacadePiers { get; init; } = [];
         public int FacadeTriangleCount => Facade.Length / 3;
         public int RoofTriangleCount => Roof.Length / 3;
         public int WindowTriangleCount => Windows.Length / 3;
@@ -19,7 +21,7 @@ public static class BuildingMeshGeometry
         string? roofShape, float requestedRoofHeight, int storeys, bool addWindows,
         int maximumWindowColumnsPerWall = 8, int maximumStoreys = 6, int maximumWindowsPerBuilding = 120,
         uint facadePattern = 0, bool addEntryDoor = false, bool addGarageDoor = false,
-        bool addWeatherboardCourses = false, bool addWindowFrames = false)
+        bool addWeatherboardCourses = false, bool addWindowFrames = false, bool addFacadePiers = false)
     {
         if (!float.IsFinite(totalHeight) || totalHeight <= 0) throw new ArgumentOutOfRangeException(nameof(totalHeight));
         if (closedFloorRing.Count < 4 || Vector3.DistanceSquared(closedFloorRing[0], closedFloorRing[^1]) > .01f)
@@ -32,6 +34,8 @@ public static class BuildingMeshGeometry
         var garageDoors = new List<Vector3>();
         var weatherboardCourses = new List<Vector3>();
         var windowFrames = new List<Vector3>();
+        var facadeBands = new List<Vector3>();
+        var facadePiers = new List<Vector3>();
         var shape = BuildingVisualStyle.NormalizeRoofShape(roofShape);
         var suitable = TryRectangle(floor, out var rectangle);
         // Video-authored roofs may target OSM outlines which include porches or
@@ -45,6 +49,8 @@ public static class BuildingMeshGeometry
         var baseY = floor.Average(point => point.Y);
         var roofBaseY = baseY;
         var signedArea = SignedArea(floor);
+        AddFacadeBands(facadeBands, floor, wallTop, baseY, signedArea, Math.Clamp(storeys, 1, maximumStoreys));
+        if (addFacadePiers) AddFacadePiers(facadePiers, floor, wallTop, baseY, signedArea);
         for (var i = 0; i < floor.Length; i++)
         {
             var a = floor[i]; var b = floor[(i + 1) % floor.Length];
@@ -117,7 +123,11 @@ public static class BuildingMeshGeometry
             AddResidentialEntry(doors, garageDoors, floor, wallTop, totalHeight, addEntryDoor, addGarageDoor);
         _ = footprintWidth;
         return new StyledMesh(facade.ToArray(), roof.ToArray(), windows.ToArray(), doors.ToArray(), garageDoors.ToArray(),
-            weatherboardCourses.ToArray(), windowFrames.ToArray(), shape, wallTop, windowCount);
+            weatherboardCourses.ToArray(), windowFrames.ToArray(), shape, wallTop, windowCount)
+        {
+            FacadeBands = facadeBands.ToArray(),
+            FacadePiers = facadePiers.ToArray()
+        };
     }
 
     private static void AddResidentialEntry(List<Vector3> doors, List<Vector3> garages,
@@ -279,8 +289,8 @@ public static class BuildingMeshGeometry
             if(columns<1)continue;
             var outward=area>0?new Vector3(dz,0,-dx):new Vector3(-dz,0,dx);
             outward=Vector3.Normalize(outward)*.012f;
-            var width=Math.Min(1.15f,(length-2)/columns*.52f);
-            var height=Math.Min(.9f,levelHeight*.48f);
+            var width=Math.Min(1.45f,(length-1.6f)/columns*.64f);
+            var height=Math.Min(1.25f,levelHeight*.58f);
             for(var level=0;level<storeys && emitted<maxWindows;level++)
             for(var column=0;column<columns && emitted<maxWindows;column++)
             {
@@ -301,7 +311,7 @@ public static class BuildingMeshGeometry
                 else AddQuad(output,low+u,high+u,high-u,low-u);
                 if (frames is not null)
                 {
-                    var frameWidth = .045f;
+                    var frameWidth = .06f;
                     var outsideV = Vector3.UnitY * frameWidth;
                     var innerBottomLeft = low - u; var innerBottomRight = low + u;
                     var innerTopLeft = high - u; var innerTopRight = high + u;
@@ -313,11 +323,83 @@ public static class BuildingMeshGeometry
                     AddQuad(frames, innerBottomRight, innerTopRight, outerTopRight, outerBottomRight);
                     AddQuad(frames, outerTopLeft, outerTopRight, innerTopRight, innerTopLeft);
                     AddQuad(frames, outerBottomLeft, innerBottomLeft, innerBottomRight, outerBottomRight);
+                    // A single slim mullion keeps larger stylised windows readable without
+                    // adding another material or scene node per window.
+                    var mullionHalfWidth = .025f;
+                    var mullionBottom = low + Vector3.UnitY * frameWidth;
+                    var mullionTop = high - Vector3.UnitY * frameWidth;
+                    AddQuad(frames, mullionBottom-u*mullionHalfWidth, mullionTop-u*mullionHalfWidth,
+                        mullionTop+u*mullionHalfWidth, mullionBottom+u*mullionHalfWidth);
                 }
                 emitted++;
             }
         }
         return emitted;
+    }
+
+    private static void AddFacadeBands(List<Vector3> output, IReadOnlyList<Vector3> floor,
+        float wallHeight, float baseY, float area, int storeys)
+    {
+        const float bandHeight = .07f;
+        const float outwardDistance = .018f;
+        for (var i = 0; i < floor.Count; i++)
+        {
+            var a = floor[i]; var b = floor[(i + 1) % floor.Count];
+            var dx = b.X - a.X; var dz = b.Z - a.Z;
+            if (MathF.Sqrt(dx * dx + dz * dz) < 1.2f) continue;
+            var outward = area > 0 ? new Vector3(dz, 0, -dx) : new Vector3(-dz, 0, dx);
+            outward = Vector3.Normalize(outward) * outwardDistance;
+
+            // A restrained base course anchors the extrusion to the sampled terrain.
+            var plinthLowA = a + Vector3.UnitY * .14f + outward;
+            var plinthLowB = b + Vector3.UnitY * .14f + outward;
+            AddQuad(output, plinthLowA, plinthLowA + Vector3.UnitY * bandHeight,
+                plinthLowB + Vector3.UnitY * bandHeight, plinthLowB);
+
+            if (storeys < 2) continue;
+            var topA = baseY + wallHeight;
+            var topB = baseY + wallHeight;
+            for (var level = 1; level < storeys; level++)
+            {
+                var yA = a.Y + (topA - a.Y) * level / storeys;
+                var yB = b.Y + (topB - b.Y) * level / storeys;
+                var lowerA = new Vector3(a.X, yA - bandHeight * .5f, a.Z) + outward;
+                var lowerB = new Vector3(b.X, yB - bandHeight * .5f, b.Z) + outward;
+                AddQuad(output, lowerA, lowerA + Vector3.UnitY * bandHeight,
+                    lowerB + Vector3.UnitY * bandHeight, lowerB);
+            }
+        }
+    }
+
+    private static void AddFacadePiers(List<Vector3> output, IReadOnlyList<Vector3> floor,
+        float wallHeight, float baseY, float area)
+    {
+        const float halfWidth = .14f;
+        const float outwardDistance = .035f;
+        for (var i = 0; i < floor.Count; i++)
+        {
+            var a = floor[i]; var b = floor[(i + 1) % floor.Count];
+            var edge = new Vector3(b.X-a.X, 0, b.Z-a.Z);
+            var length = edge.Length();
+            if (length < 10f) continue;
+            var axis = edge / length;
+            var outward = Vector3.Normalize(area > 0 ? new Vector3(edge.Z,0,-edge.X) : new Vector3(-edge.Z,0,edge.X));
+            var count = Math.Clamp((int)MathF.Floor(length / 7f), 1, 16);
+            for (var index = 1; index <= count; index++)
+            {
+                var t = index / (float)(count + 1);
+                var center = a + (b-a)*t;
+                var half = axis * halfWidth;
+                var bottomLeft = new Vector3(center.X-half.X, center.Y, center.Z-half.Z);
+                var bottomRight = new Vector3(center.X+half.X, center.Y, center.Z+half.Z);
+                var topLeft = new Vector3(bottomLeft.X, baseY+wallHeight, bottomLeft.Z);
+                var topRight = new Vector3(bottomRight.X, baseY+wallHeight, bottomRight.Z);
+                var front = outward * outwardDistance;
+                AddQuad(output, bottomLeft+front, topLeft+front, topRight+front, bottomRight+front);
+                AddQuad(output, bottomLeft, bottomLeft+front, topLeft+front, topLeft);
+                AddQuad(output, topRight, topRight+front, bottomRight+front, bottomRight);
+            }
+        }
     }
 
     private static void AddWeatherboardCourses(List<Vector3> output, IReadOnlyList<Vector3> floor,
