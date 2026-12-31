@@ -65,8 +65,15 @@ public partial class RideSessionNode : Node
 	private ulong _lastFramePacingSceneAtUsec;
 	private ulong _lastFramePacingMemoryAtUsec;
 	private ulong _lastFramePacingCpuAtUsec;
+	private ulong _lastFramePacingPerformanceAtUsec;
+	private bool _framePacingSceneCountersFresh;
+	private RideFramePacingPerformanceSnapshot _framePacingPerformanceSnapshot;
 	private long? _framePacingWorkingSetBytes;
 	private long? _framePacingPrivateCommitBytes;
+	private long? _framePacingAllocatedBytes;
+	private int? _framePacingGen0Delta;
+	private int? _framePacingGen1Delta;
+	private int? _framePacingGen2Delta;
 	private double? _framePacingCpuPercent;
 	private double? _framePacingLastTotalCpuMs;
 	private double? _lastFramePacingSamplingOverheadMs;
@@ -1059,8 +1066,15 @@ public partial class RideSessionNode : Node
 		_lastFramePacingSceneAtUsec = 0;
 		_lastFramePacingMemoryAtUsec = 0;
 		_lastFramePacingCpuAtUsec = 0;
+		_lastFramePacingPerformanceAtUsec = 0;
+		_framePacingSceneCountersFresh = false;
+		_framePacingPerformanceSnapshot = default;
 		_framePacingWorkingSetBytes = null;
 		_framePacingPrivateCommitBytes = null;
+		_framePacingAllocatedBytes = null;
+		_framePacingGen0Delta = null;
+		_framePacingGen1Delta = null;
+		_framePacingGen2Delta = null;
 		_framePacingCpuPercent = null;
 		_framePacingLastTotalCpuMs = null;
 		_lastFramePacingSamplingOverheadMs = null;
@@ -1078,6 +1092,7 @@ public partial class RideSessionNode : Node
 			_framePacingDriver = RenderingServer.GetCurrentRenderingDriverName();
 			_framePacingSceneCounters = _rideWorldView?.GetDiagnosticState();
 			_lastFramePacingSceneAtUsec = _framePacingStartedAtUsec;
+			_framePacingSceneCountersFresh = _framePacingSceneCounters is not null;
 			try { RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true); }
 			catch (Exception error) { GD.PushWarning($"Ride frame pacing renderer timing unavailable: {error.Message}"); }
 			_exportFramePacingRecorder = _framePacingRecorder;
@@ -1210,6 +1225,7 @@ public partial class RideSessionNode : Node
 		{
 			_framePacingSceneCounters = framePacingScene;
 			_lastFramePacingSceneAtUsec = Time.GetTicksUsec();
+			_framePacingSceneCountersFresh = true;
 		}
 		var telemetry = _lastTelemetry;
 		var now = DateTimeOffset.UtcNow;
@@ -1388,21 +1404,55 @@ public partial class RideSessionNode : Node
 		var wallFrameMs = (now - _lastFramePacingAtUsec) / 1000d;
 		_lastFramePacingAtUsec = now;
 
-		var allocatedTotal = GC.GetTotalAllocatedBytes(precise: false);
-		var allocatedBytes = Math.Max(0, allocatedTotal - _lastFramePacingAllocatedBytes);
-		_lastFramePacingAllocatedBytes = allocatedTotal;
-		var gen0 = GC.CollectionCount(0);
-		var gen1 = GC.CollectionCount(1);
-		var gen2 = GC.CollectionCount(2);
-		var gen0Delta = Math.Max(0, gen0 - _lastFramePacingGen0);
-		var gen1Delta = Math.Max(0, gen1 - _lastFramePacingGen1);
-		var gen2Delta = Math.Max(0, gen2 - _lastFramePacingGen2);
-		_lastFramePacingGen0 = gen0;
-		_lastFramePacingGen1 = gen1;
-		_lastFramePacingGen2 = gen2;
-
-		if (_lastFramePacingMemoryAtUsec == 0 || now - _lastFramePacingMemoryAtUsec >= 1_000_000)
+		var performanceCountersFresh = _lastFramePacingPerformanceAtUsec == 0 ||
+			now - _lastFramePacingPerformanceAtUsec >= RideFramePacingRecorder.PerformanceCounterSampleIntervalMs * 1000UL;
+		if (performanceCountersFresh)
 		{
+			double? renderCpuMs = null;
+			double? renderGpuMs = null;
+			try
+			{
+				var viewportRid = GetViewport().GetViewportRid();
+				var renderCpu = RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewportRid);
+				var renderGpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewportRid);
+				if (double.IsFinite(renderCpu) && renderCpu > 0) renderCpuMs = renderCpu;
+				if (double.IsFinite(renderGpu) && renderGpu > 0) renderGpuMs = renderGpu;
+			}
+			catch { }
+
+			_framePacingPerformanceSnapshot = new RideFramePacingPerformanceSnapshot(
+				ProcessMonitorSnapshotMs: ReadFramePacingMonitor(Performance.Monitor.TimeProcess) is { } processSeconds ? processSeconds * 1000d : null,
+				PhysicsProcessMonitorSnapshotMs: ReadFramePacingMonitor(Performance.Monitor.TimePhysicsProcess) is { } physicsSeconds ? physicsSeconds * 1000d : null,
+				RenderCpuMs: renderCpuMs,
+				RenderGpuMs: renderGpuMs,
+				DrawCalls: ReadFramePacingCounter(Performance.Monitor.RenderTotalDrawCallsInFrame),
+				RenderObjects: ReadFramePacingCounter(Performance.Monitor.RenderTotalObjectsInFrame),
+				RenderPrimitives: ReadFramePacingCounter(Performance.Monitor.RenderTotalPrimitivesInFrame),
+				RenderVideoMemoryBytes: ReadFramePacingCounter(Performance.Monitor.RenderVideoMemUsed),
+				PipelineCompilationsMesh: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsMesh),
+				PipelineCompilationsSurface: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsSurface),
+				PipelineCompilationsDraw: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsDraw),
+				PipelineCompilationsSpecialization: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsSpecialization),
+				RenderedFps: ReadFramePacingCounter(Performance.Monitor.TimeFps));
+			_lastFramePacingPerformanceAtUsec = now;
+		}
+
+		var processMetricsFresh = _lastFramePacingMemoryAtUsec == 0 ||
+			now - _lastFramePacingMemoryAtUsec >= RideFramePacingRecorder.ProcessMetricSampleIntervalMs * 1000UL;
+		if (processMetricsFresh)
+		{
+			var allocatedTotal = GC.GetTotalAllocatedBytes(precise: false);
+			_framePacingAllocatedBytes = Math.Max(0, allocatedTotal - _lastFramePacingAllocatedBytes);
+			_lastFramePacingAllocatedBytes = allocatedTotal;
+			var gen0 = GC.CollectionCount(0);
+			var gen1 = GC.CollectionCount(1);
+			var gen2 = GC.CollectionCount(2);
+			_framePacingGen0Delta = Math.Max(0, gen0 - _lastFramePacingGen0);
+			_framePacingGen1Delta = Math.Max(0, gen1 - _lastFramePacingGen1);
+			_framePacingGen2Delta = Math.Max(0, gen2 - _lastFramePacingGen2);
+			_lastFramePacingGen0 = gen0;
+			_lastFramePacingGen1 = gen1;
+			_lastFramePacingGen2 = gen2;
 			try
 			{
 				using var process = Process.GetCurrentProcess();
@@ -1423,43 +1473,36 @@ public partial class RideSessionNode : Node
 			_lastFramePacingMemoryAtUsec = now;
 		}
 
-		double? renderCpuMs = null;
-		double? renderGpuMs = null;
-		try
-		{
-			var viewportRid = GetViewport().GetViewportRid();
-			var renderCpu = RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewportRid);
-			var renderGpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewportRid);
-			if (double.IsFinite(renderCpu) && renderCpu > 0) renderCpuMs = renderCpu;
-			if (double.IsFinite(renderGpu) && renderGpu > 0) renderGpuMs = renderGpu;
-		}
-		catch { }
-
 		var world = _framePacingSceneCounters;
 		var sceneAgeMs = world is null ? (double?)null : Math.Max(0, (now - _lastFramePacingSceneAtUsec) / 1000d);
+		var performanceAgeMs = _lastFramePacingPerformanceAtUsec == 0 ? (double?)null :
+			Math.Max(0, (now - _lastFramePacingPerformanceAtUsec) / 1000d);
+		var processMetricsAgeMs = _lastFramePacingMemoryAtUsec == 0 ? (double?)null :
+			Math.Max(0, (now - _lastFramePacingMemoryAtUsec) / 1000d);
+		var performance = _framePacingPerformanceSnapshot;
 		var sample = new RideFramePacingSample(
 			ElapsedSeconds: (now - _framePacingStartedAtUsec) / 1_000_000d,
 			RouteDistanceMeters: _rideState.DistanceMeters,
 			WallFrameMs: wallFrameMs,
 			RideSessionProcessMs: rideSessionProcessMs,
-			ProcessMonitorSnapshotMs: ReadFramePacingMonitor(Performance.Monitor.TimeProcess) is { } processSeconds ? processSeconds * 1000d : null,
-			PhysicsProcessMonitorSnapshotMs: ReadFramePacingMonitor(Performance.Monitor.TimePhysicsProcess) is { } physicsSeconds ? physicsSeconds * 1000d : null,
-			RenderCpuMs: renderCpuMs,
-			RenderGpuMs: renderGpuMs,
+			ProcessMonitorSnapshotMs: performance.ProcessMonitorSnapshotMs,
+			PhysicsProcessMonitorSnapshotMs: performance.PhysicsProcessMonitorSnapshotMs,
+			RenderCpuMs: performance.RenderCpuMs,
+			RenderGpuMs: performance.RenderGpuMs,
 			SceneryUpdateMs: _rideWorldView.LastSceneryUpdateMilliseconds,
 			AmbientBuildMs: _rideWorldView.LastAmbientBuildMilliseconds,
 			AmbientUpdateMs: _rideWorldView.LastAmbientUpdateMilliseconds,
 			RiderPresentationMs: _rideWorldView.LastRiderPresentationMilliseconds,
-			DrawCalls: ReadFramePacingCounter(Performance.Monitor.RenderTotalDrawCallsInFrame),
-			RenderObjects: ReadFramePacingCounter(Performance.Monitor.RenderTotalObjectsInFrame),
-			RenderPrimitives: ReadFramePacingCounter(Performance.Monitor.RenderTotalPrimitivesInFrame),
-			RenderVideoMemoryBytes: ReadFramePacingCounter(Performance.Monitor.RenderVideoMemUsed),
+			DrawCalls: performance.DrawCalls,
+			RenderObjects: performance.RenderObjects,
+			RenderPrimitives: performance.RenderPrimitives,
+			RenderVideoMemoryBytes: performance.RenderVideoMemoryBytes,
 			ProcessWorkingSetBytes: _framePacingWorkingSetBytes,
 			PrivateCommitBytes: _framePacingPrivateCommitBytes,
-			AllocatedBytes: allocatedBytes,
-			Gen0Collections: gen0Delta,
-			Gen1Collections: gen1Delta,
-			Gen2Collections: gen2Delta,
+			AllocatedBytes: _framePacingAllocatedBytes,
+			Gen0Collections: _framePacingGen0Delta,
+			Gen1Collections: _framePacingGen1Delta,
+			Gen2Collections: _framePacingGen2Delta,
 			VisibleTerrainChunks: world?.VisibleTerrainChunks,
 			VisibleVegetationChunks: world?.VisibleVegetationChunks,
 			TreesLoaded: world?.TreesLoaded,
@@ -1468,12 +1511,18 @@ public partial class RideSessionNode : Node
 			SceneCountersAgeMs: sceneAgeMs,
 			ProcessCpuPercent: _framePacingCpuPercent is { } processCpu ? (long)Math.Round(processCpu) : null,
 			SamplingOverheadMs: _lastFramePacingSamplingOverheadMs,
-			PipelineCompilationsMesh: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsMesh),
-			PipelineCompilationsSurface: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsSurface),
-			PipelineCompilationsDraw: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsDraw),
-			PipelineCompilationsSpecialization: ReadFramePacingCounter(Performance.Monitor.PipelineCompilationsSpecialization),
-			RenderedFps: ReadFramePacingCounter(Performance.Monitor.TimeFps));
+			PipelineCompilationsMesh: performance.PipelineCompilationsMesh,
+			PipelineCompilationsSurface: performance.PipelineCompilationsSurface,
+			PipelineCompilationsDraw: performance.PipelineCompilationsDraw,
+			PipelineCompilationsSpecialization: performance.PipelineCompilationsSpecialization,
+			RenderedFps: performance.RenderedFps,
+			PerformanceCountersFresh: performanceCountersFresh,
+			PerformanceCountersAgeMs: performanceAgeMs,
+			ProcessMetricsFresh: processMetricsFresh,
+			ProcessMetricsAgeMs: processMetricsAgeMs,
+			SceneCountersFresh: _framePacingSceneCountersFresh);
 		recorder.Record(sample);
+		_framePacingSceneCountersFresh = false;
 		_lastFramePacingSamplingOverheadMs = Stopwatch.GetElapsedTime(samplingStartedAt).TotalMilliseconds;
 	}
 

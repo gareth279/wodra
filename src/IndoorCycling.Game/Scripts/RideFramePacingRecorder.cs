@@ -12,6 +12,8 @@ public sealed class RideFramePacingRecorder
 {
     public const int LongFrameCapacity = 256;
     public const double LongFrameThresholdMs = 33.33;
+    public const int PerformanceCounterSampleIntervalMs = 250;
+    public const int ProcessMetricSampleIntervalMs = 1000;
     private const double TimingBucketWidthMs = 0.25;
     private const int TimingBucketCount = 401; // 0..99.99 ms plus a >=100 ms bucket.
 
@@ -48,35 +50,44 @@ public sealed class RideFramePacingRecorder
         _durationSeconds = Math.Max(_durationSeconds, sample.ElapsedSeconds);
         _timings[(int)RideFrameTimingMetric.WallFrameMs].Add(sample.WallFrameMs);
         _timings[(int)RideFrameTimingMetric.RideSessionProcessMs].Add(sample.RideSessionProcessMs);
-        _timings[(int)RideFrameTimingMetric.RenderCpuMs].Add(sample.RenderCpuMs);
-        _timings[(int)RideFrameTimingMetric.RenderGpuMs].Add(sample.RenderGpuMs);
         _timings[(int)RideFrameTimingMetric.SceneryUpdateMs].Add(sample.SceneryUpdateMs);
         _timings[(int)RideFrameTimingMetric.AmbientBuildMs].Add(sample.AmbientBuildMs);
         _timings[(int)RideFrameTimingMetric.AmbientUpdateMs].Add(sample.AmbientUpdateMs);
         _timings[(int)RideFrameTimingMetric.RiderPresentationMs].Add(sample.RiderPresentationMs);
         _timings[(int)RideFrameTimingMetric.SamplingOverheadMs].Add(sample.SamplingOverheadMs);
 
-        AddCounter(RideFrameCounterMetric.DrawCalls, sample.DrawCalls);
-        AddCounter(RideFrameCounterMetric.RenderObjects, sample.RenderObjects);
-        AddCounter(RideFrameCounterMetric.RenderPrimitives, sample.RenderPrimitives);
-        AddCounter(RideFrameCounterMetric.RenderVideoMemoryBytes, sample.RenderVideoMemoryBytes);
-        AddCounter(RideFrameCounterMetric.ProcessWorkingSetBytes, sample.ProcessWorkingSetBytes);
-        AddCounter(RideFrameCounterMetric.PrivateCommitBytes, sample.PrivateCommitBytes);
-        AddCounter(RideFrameCounterMetric.AllocatedBytes, sample.AllocatedBytes);
-        AddCounter(RideFrameCounterMetric.Gen0Collections, sample.Gen0Collections);
-        AddCounter(RideFrameCounterMetric.Gen1Collections, sample.Gen1Collections);
-        AddCounter(RideFrameCounterMetric.Gen2Collections, sample.Gen2Collections);
-        AddCounter(RideFrameCounterMetric.VisibleTerrainChunks, sample.VisibleTerrainChunks);
-        AddCounter(RideFrameCounterMetric.VisibleVegetationChunks, sample.VisibleVegetationChunks);
-        AddCounter(RideFrameCounterMetric.TreesLoaded, sample.TreesLoaded);
-        AddCounter(RideFrameCounterMetric.AmbientActors, sample.AmbientActors);
-        AddCounter(RideFrameCounterMetric.AiRiders, sample.AiRiders);
-        AddCounter(RideFrameCounterMetric.ProcessCpuPercent, sample.ProcessCpuPercent);
-        AddCounter(RideFrameCounterMetric.PipelineCompilationsMesh, sample.PipelineCompilationsMesh);
-        AddCounter(RideFrameCounterMetric.PipelineCompilationsSurface, sample.PipelineCompilationsSurface);
-        AddCounter(RideFrameCounterMetric.PipelineCompilationsDraw, sample.PipelineCompilationsDraw);
-        AddCounter(RideFrameCounterMetric.PipelineCompilationsSpecialization, sample.PipelineCompilationsSpecialization);
-        AddCounter(RideFrameCounterMetric.RenderedFps, sample.RenderedFps);
+        if (sample.PerformanceCountersFresh)
+        {
+            _timings[(int)RideFrameTimingMetric.RenderCpuMs].Add(sample.RenderCpuMs);
+            _timings[(int)RideFrameTimingMetric.RenderGpuMs].Add(sample.RenderGpuMs);
+            AddCounter(RideFrameCounterMetric.DrawCalls, sample.DrawCalls);
+            AddCounter(RideFrameCounterMetric.RenderObjects, sample.RenderObjects);
+            AddCounter(RideFrameCounterMetric.RenderPrimitives, sample.RenderPrimitives);
+            AddCounter(RideFrameCounterMetric.RenderVideoMemoryBytes, sample.RenderVideoMemoryBytes);
+            AddCounter(RideFrameCounterMetric.PipelineCompilationsMesh, sample.PipelineCompilationsMesh);
+            AddCounter(RideFrameCounterMetric.PipelineCompilationsSurface, sample.PipelineCompilationsSurface);
+            AddCounter(RideFrameCounterMetric.PipelineCompilationsDraw, sample.PipelineCompilationsDraw);
+            AddCounter(RideFrameCounterMetric.PipelineCompilationsSpecialization, sample.PipelineCompilationsSpecialization);
+            AddCounter(RideFrameCounterMetric.RenderedFps, sample.RenderedFps);
+        }
+        if (sample.ProcessMetricsFresh)
+        {
+            AddCounter(RideFrameCounterMetric.ProcessWorkingSetBytes, sample.ProcessWorkingSetBytes);
+            AddCounter(RideFrameCounterMetric.PrivateCommitBytes, sample.PrivateCommitBytes);
+            AddCounter(RideFrameCounterMetric.AllocatedBytes, sample.AllocatedBytes);
+            AddCounter(RideFrameCounterMetric.Gen0Collections, sample.Gen0Collections);
+            AddCounter(RideFrameCounterMetric.Gen1Collections, sample.Gen1Collections);
+            AddCounter(RideFrameCounterMetric.Gen2Collections, sample.Gen2Collections);
+            AddCounter(RideFrameCounterMetric.ProcessCpuPercent, sample.ProcessCpuPercent);
+        }
+        if (sample.SceneCountersFresh)
+        {
+            AddCounter(RideFrameCounterMetric.VisibleTerrainChunks, sample.VisibleTerrainChunks);
+            AddCounter(RideFrameCounterMetric.VisibleVegetationChunks, sample.VisibleVegetationChunks);
+            AddCounter(RideFrameCounterMetric.TreesLoaded, sample.TreesLoaded);
+            AddCounter(RideFrameCounterMetric.AmbientActors, sample.AmbientActors);
+            AddCounter(RideFrameCounterMetric.AiRiders, sample.AiRiders);
+        }
 
         if (sample.WallFrameMs > 17.0) FramesOver17Ms++;
         var triggers = RideFramePacingSlowFrameTrigger.None;
@@ -128,9 +139,12 @@ public sealed class RideFramePacingRecorder
             routeDistanceMeters = new { first = _firstRouteDistanceMeters, last = _lastRouteDistanceMeters,
                 minimum = _minimumRouteDistanceMeters, maximum = _maximumRouteDistanceMeters },
             timingPercentiles = "fixed 0.25 ms histogram buckets; values >=100 ms share the overflow bucket",
-            samplingOverheadMeasurement = "diagnosticSamplingOverheadMs is measured with Stopwatch and reported one sample later",
+            samplingPolicy = new { performanceMonitorIntervalMs = PerformanceCounterSampleIntervalMs,
+                processAndAllocationIntervalMs = ProcessMetricSampleIntervalMs,
+                sceneCounters = "sampled when the existing debug scene snapshot refreshes" },
+            samplingOverheadMeasurement = "diagnosticSamplingOverheadMs is measured with Stopwatch and reported one frame later",
             monitorSnapshotSemantics = "Godot Performance process, physics, and FPS monitors may lag by up to one second; process/physics monitor snapshots are excluded from per-frame percentiles and slow-frame triggers.",
-            rendererTimingSemantics = "RenderingServer CPU/GPU time observations are retained with per-frame summaries and wall-frame events, but do not independently trigger a long-frame event because they may represent a delayed render measurement.",
+            rendererTimingSemantics = "RenderingServer CPU/GPU timings and Godot Performance counters are polled every 250 ms. Only fresh polls contribute to aggregates; long-frame records carry the latest cached values with age and freshness flags. Renderer timings do not independently trigger a long-frame event because they may represent a delayed render measurement.",
             thresholds = new { over17Ms = FramesOver17Ms, atOrOver33_33Ms = FramesAtOrOver33Ms,
                 atOrOver50Ms = FramesAtOrOver50Ms, atOrOver100Ms = FramesAtOrOver100Ms },
             longFrameDetails = new { capacity = _longFrames.Length, total = LongFrameCount,
@@ -166,7 +180,7 @@ public sealed class RideFramePacingRecorder
             var item = _counters[(int)metric];
             lines.Add($"  {CounterName(metric)}: {item.Format()}");
         }
-        lines.Add("Godot process/physics monitor values are retained as snapshots only because they may lag by up to one second. RideSession process time is measured directly with Stopwatch. Per-worker CPU attribution is unavailable from the release Godot Performance API. Process CPU percent and memory are sampled at 1 Hz and normalized across logical processors.");
+        lines.Add("Godot process/physics monitor values are retained as snapshots only because they may lag by up to one second. RideSession process time is measured directly with Stopwatch. Performance counters/render timings are sampled every 250 ms; process CPU, memory, allocation and GC are sampled every 1 s and normalized across logical processors.");
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
     }
 
@@ -192,7 +206,7 @@ public sealed class RideFramePacingRecorder
         RideFrameCounterMetric.RenderVideoMemoryBytes => "renderVideoMemoryBytes",
         RideFrameCounterMetric.ProcessWorkingSetBytes => "processWorkingSetBytes",
         RideFrameCounterMetric.PrivateCommitBytes => "privateCommitBytes",
-        RideFrameCounterMetric.AllocatedBytes => "managedAllocatedBytesPerFrame",
+        RideFrameCounterMetric.AllocatedBytes => "managedAllocatedBytesPerSample",
         RideFrameCounterMetric.Gen0Collections => "gen0Collections",
         RideFrameCounterMetric.Gen1Collections => "gen1Collections",
         RideFrameCounterMetric.Gen2Collections => "gen2Collections",
@@ -329,6 +343,16 @@ public readonly record struct RideFramePacingSample(
     int? VisibleTerrainChunks = null, int? VisibleVegetationChunks = null, int? TreesLoaded = null, int? AmbientActors = null, int? AiRiders = null,
     double? SceneCountersAgeMs = null, long? ProcessCpuPercent = null, double? SamplingOverheadMs = null,
     long? PipelineCompilationsMesh = null, long? PipelineCompilationsSurface = null,
-    long? PipelineCompilationsDraw = null, long? PipelineCompilationsSpecialization = null, long? RenderedFps = null);
+    long? PipelineCompilationsDraw = null, long? PipelineCompilationsSpecialization = null, long? RenderedFps = null,
+    bool PerformanceCountersFresh = true, double? PerformanceCountersAgeMs = null,
+    bool ProcessMetricsFresh = true, double? ProcessMetricsAgeMs = null, bool SceneCountersFresh = true);
+
+public readonly record struct RideFramePacingPerformanceSnapshot(
+    double? ProcessMonitorSnapshotMs = null, double? PhysicsProcessMonitorSnapshotMs = null,
+    double? RenderCpuMs = null, double? RenderGpuMs = null,
+    long? DrawCalls = null, long? RenderObjects = null, long? RenderPrimitives = null,
+    long? RenderVideoMemoryBytes = null, long? PipelineCompilationsMesh = null,
+    long? PipelineCompilationsSurface = null, long? PipelineCompilationsDraw = null,
+    long? PipelineCompilationsSpecialization = null, long? RenderedFps = null);
 
 public readonly record struct RideFramePacingLongFrame(RideFramePacingSlowFrameTrigger Triggers, RideFramePacingSample Sample);

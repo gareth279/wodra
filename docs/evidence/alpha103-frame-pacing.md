@@ -64,3 +64,24 @@ Raw RideScreen summaries, metadata, and both exported pacing JSON files for the 
 ## Recommendation
 
 Use this as the first bounded diagnostic checkpoint for Alpha.103 and collect a fresh export from the user's Radeon R7 350 ride before targeting a performance optimization. Next priority should be repeatable external presentation timing plus matched repeated runs. The 12-rider P620 case and the user's R7 stutter report merit follow-up, but this evidence does not justify attributing either one to scenery loading, draw calls, GPU saturation, rider geometry, or GC yet.
+
+## Bounded sampler refinement and Release check (2027-01-01)
+
+The follow-up keeps wall-frame and `RideSessionNode` callback timing on every ride frame. Renderer/Godot performance counters are polled every 250 ms; process CPU, working set, private commit, managed allocation, and GC counters every 1,000 ms; scene counts reuse the existing debug scene snapshot. Only fresh values enter counter aggregates. Long-frame records retain the latest cached observations with explicit age and freshness flags. The fixed 256-entry detail ring and histograms remain bounded. At a nominal 60 FPS this changes renderer/performance polling from up to 60 to 4 times per second (93.3% fewer polls) and process/memory/GC polling from 60 to 1 time per second (98.3% fewer polls). These are call-count reductions, not measured time or FPS gains. `diagnosticSamplingOverheadMs` measures the production `RideSessionNode.RecordFramePacingSample` path with `Stopwatch` and reports it one sample later.
+
+This is a lower-polling implementation, not a completed recorder-overhead experiment. `diagnosticSamplingOverheadMs` measures only the production recorder method and is available in the JSON percentiles; it still needs a matched, otherwise-identical recorder-on / recorder-off ride to establish frame impact. I did not obtain that control in this pass. The previously reported UHD 630 sampling-overhead tail came from the overlapping `RideJitterRealtimeReviewTest` sampler and is not evidence for recorder-only overhead. I also did not rerun the P620, UHD 630, or Rail Trail traversal cases with this change, so the earlier performance table above remains the last runtime measurement. The current workstation has no Radeon R7 350, and no physical trainer ride was performed.
+
+### Release settings and collection path
+
+In the normal startup screen, open **Settings**, expand **Advanced / Testing & Diagnostics**, and switch **Debug Overlay** on before starting a new ride. The setting is part of `RideScreen.tscn` and is wired without a `#if DEBUG` gate; the startup controller persists it to settings. The recorder initializes when a new debug ride begins. Debug rides keep the existing practice/progress behavior. After the ride, use **Diagnostics** under the same advanced section, select the Wodra application session, and choose **Export selected session**. The existing exporter adds `frame-pacing.json` to the ZIP. This describes the code path; the UI interaction was not verified in the local portable window described below.
+
+### Release and regression results
+
+- Release solution build: passed, 0 errors and 7 existing warnings.
+- All 11 .NET Release regression suites: passed, including the new stale-counter freshness/age assertions.
+- Nine-route quality audit: passed, 2,092 findings reviewed, 93 corrected, 0 unresolved.
+- Manually assembled portable Release package headless main-scene smoke: exit 0 with `USER DATA ISOLATION VERIFIED`, `GameBootstrap initialised`, and imported rider-model startup messages.
+- A clean interactive launch of that portable package produced a blank white window. No startup UI, Debug Overlay control, fake-trainer ride, or UI-driven diagnostic export could be confirmed. This was a local template-plus-managed-publish smoke package, not a Velopack installation. Treat normal Release UI/export acceptance as unverified, not as a product regression proven against the standard installer.
+- The publisher script did not complete in this environment: its Godot version probe reported an empty exit code after printing the version, and the D: volume was full during the first package attempt. The successful headless smoke used the already-built C: portable directory. The Godot editor command-line executable was not found in the installed/tool paths searched, so I could not rerun the graphics harness.
+
+The exact user path for collection is therefore ready for Gareth to try in the installed game, but a current-source runtime export and recorder-off comparison remain open evidence gaps. No gameplay, route, trainer, physics, rider, scenery, or rendering feature behavior was changed by this refinement.

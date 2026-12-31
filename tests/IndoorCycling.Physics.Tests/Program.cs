@@ -763,6 +763,27 @@ static void RideFramePacingDiagnosticsAreBounded()
         callbackDetails.GetProperty("frames")[0].GetProperty("triggers").GetInt32() == 2 &&
         callbackDetails.GetProperty("frames")[0].GetProperty("sample").GetProperty("routeDistanceMeters").GetDouble() == 1234.5,
         "a directly measured slow RideSession callback is retained with its route position even if wall time did not spike");
+
+    var stagedRecorder = new RideFramePacingRecorder();
+    stagedRecorder.Record(new RideFramePacingSample(RouteDistanceMeters: 100, WallFrameMs: 16.67,
+        DrawCalls: 42, RenderedFps: 60, ProcessWorkingSetBytes: 1024, VisibleTerrainChunks: 8,
+        PerformanceCountersFresh: true, PerformanceCountersAgeMs: 0,
+        ProcessMetricsFresh: true, ProcessMetricsAgeMs: 0, SceneCountersFresh: true));
+    stagedRecorder.Record(new RideFramePacingSample(RouteDistanceMeters: 101, WallFrameMs: 40,
+        DrawCalls: 42, RenderedFps: 60, ProcessWorkingSetBytes: 1024, VisibleTerrainChunks: 8,
+        PerformanceCountersFresh: false, PerformanceCountersAgeMs: 250,
+        ProcessMetricsFresh: false, ProcessMetricsAgeMs: 1000, SceneCountersFresh: false));
+    using var stagedJson = JsonDocument.Parse(stagedRecorder.ToJson("test-route", "Compatibility", "OpenGL3"));
+    var stagedRoot = stagedJson.RootElement;
+    Assert(stagedRoot.GetProperty("counters").GetProperty("drawCalls").GetProperty("samples").GetInt64() == 1 &&
+        stagedRoot.GetProperty("counters").GetProperty("processWorkingSetBytes").GetProperty("samples").GetInt64() == 1 &&
+        stagedRoot.GetProperty("counters").GetProperty("visibleTerrainChunksCached").GetProperty("samples").GetInt64() == 1,
+        "cached performance, process and scene counters contribute to aggregates only when refreshed");
+    var stagedDetail = stagedRoot.GetProperty("longFrameDetails").GetProperty("frames")[0].GetProperty("sample");
+    Assert(!stagedDetail.GetProperty("performanceCountersFresh").GetBoolean() &&
+        stagedDetail.GetProperty("performanceCountersAgeMs").GetDouble() == 250 &&
+        stagedDetail.GetProperty("processMetricsAgeMs").GetDouble() == 1000,
+        "long-frame details expose cached counter freshness and age");
 }
 
 static void Assert(bool condition, string message)
