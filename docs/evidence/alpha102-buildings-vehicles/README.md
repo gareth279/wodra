@@ -41,7 +41,7 @@ All rows are 100 m continuous production RideScreen traversals with matched base
 
 The P620 solo ride exceeds 60 FPS at 720p. The 12-rider harness does not: it stayed near 45–46 FPS at both tested resolutions on both revisions. The candidate’s p95 frame time is similar, with a small improvement at 720p and a 0.41 ms increase at 1080p; the measured p95 GPU time rose by 0.41–0.51 ms in those P620 stress runs. The candidate used about 19–20 MiB more render video memory. The UHD 630 Low 1080p run stayed above the 30 FPS objective throughout the measured 100 m and recorded no frames at or above 33.33 ms. No measured traversal reached a 33.33 ms frame. Single-run scene setup and route-load metadata was: P620 1080p 2.24→2.29 s / 65.3→60.9 ms; P620 720p 2.24→2.27 s / 63.1→60.8 ms; UHD 630 1080p 5.14→4.04 s / 132.0→63.7 ms. Those load values are warm-cache single runs and are context only. These results cover Dunedin One Way/Oval Gardens; they do not represent every route or camera.
 
-An initial uncapped P620 run did not reach the harness warm-up speed guard and is excluded from the comparison. A separate dedicated camera screenshot scene produced its 24 view/debug images and passed the HUD exclusion check, but did not reach its final steady-follow PASS before it was stopped after several minutes; that scene result is not counted as a pass.
+An initial uncapped P620 run did not reach the harness warm-up speed guard and is excluded from the comparison. The dedicated camera scene has since completed: its 24 view/debug images and HUD exclusion check passed, followed by the steady-follow PASS documented below. The process emitted Godot renderer RID/ObjectDB leak warnings during shutdown after the assertions had passed; those warnings remain a test-harness limitation.
 
 ## Validation
 
@@ -56,3 +56,46 @@ An initial uncapped P620 run did not reach the harness warm-up speed guard and i
 ## Review and readiness
 
 This is a reviewable, narrowly scoped pilot, not a release-ready result. Please review the matched city screenshots and the reported 12-rider P620 performance miss. The shared style can be carried forward only after owner visual acceptance; no wider route rollout is part of this branch.
+
+## Final evidence and validation pass — 31 December 2026
+
+### Mapped street furniture in production RideScreen
+
+The new pair below is a matched HUD-free capture from the actual production RideScreen on `dunedin-one-way-oval-gardens`, using the mapped traffic signal near 496 m. Both runs used Godot 4.8, Quadro P620, OpenGL Compatibility/OpenGL 3, Medium, 1920 × 1080, Side camera, VSync on, one rider, and the same capture request (496.040 m). The recorded positions were 496.187 m on Alpha.101 and 496.113 m on the candidate; both camera-clearance records were clear.
+
+| Alpha.101 | Alpha.102 candidate |
+|---|---|
+| ![Alpha.101 mapped signal at 496 m](signal-alpha101-496m.png) | ![Alpha.102 mapped signal at 496 m](signal-alpha102-496m.png) |
+
+### Ambient car mesh close-up
+
+The RideScreen ambient-traffic run exercised the candidate car and passed its collision interaction, but the controlled traffic car did not appear in the saved riding-camera frames. The two images below therefore use a temporary native Godot asset-review scene which instantiates the exact production `AmbientCarVisual` node. Baseline and candidate used the same seed (101), camera, neutral platform and lighting, Godot 4.8, OpenGL Compatibility/OpenGL 3, P620, and 1920 × 1080. The generated mesh changed from 164 to 484 approximate triangles. These images compare the mesh silhouette and detail; they do not claim an in-world traffic composition or prove the car was visible during a ride.
+
+| Alpha.101 production mesh | Alpha.102 production mesh |
+|---|---|
+| ![Alpha.101 AmbientCarVisual asset review](car-alpha101-asset-review.png) | ![Alpha.102 AmbientCarVisual asset review](car-alpha102-asset-review.png) |
+
+No suburban or rural close-up was added. The available building and street-furniture inputs used for this pilot cover the mapped Dunedin city corridor; the Central Otago Rail Trail has no corresponding structure/furniture sidecar. No geography was fabricated to create an additional example. The bus-stop capture request also did not produce a clear sign close-up, so it is not presented as visual proof.
+
+### Solo P620 Medium 1080p comparison
+
+This adds a matched one-rider 100 m production RideScreen run at 1920 × 1080 to the previously reported 720p solo and 12-rider runs. Both builds used Godot 4.8, OpenGL Compatibility/OpenGL 3, P620 Medium, VSync, the same Dunedin One Way/Oval Gardens route and RearThreeQuarter camera, and the same 1.3 W/kg test input. Each row is one run; the process working-set difference is therefore indicative, not a repeated-run estimate.
+
+| Metric | Alpha.101 | Candidate | Change |
+|---|---:|---:|---:|
+| Median FPS | 82.5 | 84.0 | +1.5 |
+| Frame time p50 / p95 / p99 | 12.12 / 14.29 / 15.72 ms | 11.90 / 13.89 / 15.69 ms | −0.22 / −0.40 / −0.03 ms |
+| Render CPU p95 | 2.85 ms | 2.65 ms | −0.20 ms |
+| Render GPU p95 | 8.76 ms | 9.10 ms | +0.34 ms |
+| Draw calls p95 | 465 | 446 | −19 |
+| Video memory p95 | 307.1 MiB | 326.9 MiB | +19.8 MiB |
+| Process working set p95 | 978.9 MiB | 1129.5 MiB | +150.6 MiB |
+| Frames ≥ 33.33 ms | 0 / 1339 | 0 / 1382 | — |
+
+This matched solo run cleared the 60 FPS target. The earlier 12-rider harness stayed around 45–46 FPS on both Alpha.101 and the candidate; that is a baseline load condition and should not be interpreted as a solo-ride regression.
+
+### Camera review
+
+The actual RideScreen camera review rendered 24 images at 1500 × 900 and 1920 × 1080 across all six presets, with debug overlay on and off. HUD exclusion passed. The final steady-follow gate passed after 180 frames: rider distance range 0.151 m, maximum camera step 0.214 m, and persistent safe rectangle `(0, 0), (0.70478505, 0.8765432)`. Godot then printed renderer RID, texture and ObjectDB leak warnings on process shutdown. The gate completed successfully, but the teardown warnings are retained here as an unresolved harness limitation.
+
+The candidate car RideScreen interaction and the mapped signal clearance checks passed. The production run did not yield a visible car close-up, and there is no additional suburb/rural mapped structure example in this pilot. The city facades remain conspicuously bright and the terrain broad and plain in places; this evidence pass did not make further art changes. PR #198 remains a draft pending the owner’s visual decision.
