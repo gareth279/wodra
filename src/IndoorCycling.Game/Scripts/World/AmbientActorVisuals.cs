@@ -1,13 +1,10 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 /// <summary>Low-poly, non-collidable car proxy. Meshes and palette materials are shared.</summary>
 public partial class AmbientCarVisual : Node3D
 {
-    private static readonly BoxMesh BodyMesh = new() { Size = new Vector3(1.82f, .55f, 4.45f) };
-    private static readonly BoxMesh CabinMesh = new() { Size = new Vector3(1.45f, .68f, 2.15f) };
-    private static readonly BoxMesh WindscreenMesh = new() { Size = new Vector3(1.36f, .38f, .06f) };
-    private static readonly CylinderMesh WheelMesh = new() { TopRadius = .32f, BottomRadius = .32f, Height = .20f, RadialSegments = 8 };
     private static readonly StandardMaterial3D[] BodyPalette =
     [
         Material(new Color(.55f,.22f,.16f)), Material(new Color(.20f,.31f,.38f)),
@@ -16,20 +13,21 @@ public partial class AmbientCarVisual : Node3D
     ];
     private static readonly StandardMaterial3D Glass = Material(new Color(.16f,.22f,.27f));
     private static readonly StandardMaterial3D Tyre = Material(new Color(.035f,.04f,.045f));
+    private static readonly StandardMaterial3D Trim = Material(new Color(.14f,.16f,.17f));
+    private static readonly StandardMaterial3D Lamp = Material(new Color(.92f,.78f,.45f));
+    private static readonly StandardMaterial3D TailLamp = Material(new Color(.72f,.10f,.075f));
+    private static readonly ArrayMesh CarMesh = CreateCarMesh();
 
     public void Build(Random random)
     {
         var paint = BodyPalette[random.Next(BodyPalette.Length)];
-        AddPart("Body", BodyMesh, paint, new Vector3(0, .72f, 0));
-        AddPart("Cabin", CabinMesh, paint, new Vector3(0, 1.29f, .10f));
-        AddPart("Windscreen", WindscreenMesh, Glass, new Vector3(0, 1.32f, -.98f));
-        for (var xSide = -1; xSide <= 1; xSide += 2)
-        for (var zSide = -1; zSide <= 1; zSide += 2)
-        {
-            var wheel = new MeshInstance3D { Name = "Wheel", Mesh = WheelMesh, MaterialOverride = Tyre,
-                Position = new Vector3(xSide * .81f, .32f, zSide * 1.35f), Rotation = new Vector3(0, 0, Mathf.Pi / 2) };
-            AddChild(wheel);
-        }
+        var instance = new MeshInstance3D { Name = "LowPolyHatchback", Mesh = CarMesh };
+        instance.SetSurfaceOverrideMaterial(0, paint);
+        instance.SetSurfaceOverrideMaterial(1, Glass);
+        instance.SetSurfaceOverrideMaterial(2, Trim);
+        instance.SetSurfaceOverrideMaterial(3, Lamp);
+        instance.SetSurfaceOverrideMaterial(4, TailLamp);
+        AddChild(instance);
     }
 
     public void SetPose(System.Numerics.Vector3 position, System.Numerics.Vector3 heading)
@@ -39,10 +37,70 @@ public partial class AmbientCarVisual : Node3D
         if (forward.LengthSquared() > .00001f) LookAt(GlobalPosition + forward, Vector3.Up);
     }
 
-    public const int ApproximateTriangleCount = 164;
+    public const int ApproximateTriangleCount = 484;
 
-    private void AddPart(string name, Mesh mesh, Material material, Vector3 position) =>
-        AddChild(new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = material, Position = position });
+    private static ArrayMesh CreateCarMesh()
+    {
+        var body = new BoxMesh { Size = new Vector3(1.82f,.55f,4.45f) };
+        var hood = new BoxMesh { Size = new Vector3(1.70f,.14f,1.25f) };
+        var trunk = new BoxMesh { Size = new Vector3(1.68f,.12f,.68f) };
+        var cabin = new BoxMesh { Size = new Vector3(1.42f,.66f,1.95f) };
+        var pane = new BoxMesh { Size = new Vector3(.035f,.34f,.66f) };
+        var windshield = new BoxMesh { Size = new Vector3(1.25f,.35f,.045f) };
+        var wheel = new CylinderMesh { TopRadius = .32f, BottomRadius = .32f, Height = .20f, RadialSegments = 8 };
+        var bumper = new BoxMesh { Size = new Vector3(1.88f,.13f,.12f) };
+        var grille = new BoxMesh { Size = new Vector3(.48f,.16f,.04f) };
+        var mirror = new BoxMesh { Size = new Vector3(.13f,.10f,.20f) };
+        var headlight = new BoxMesh { Size = new Vector3(.22f,.15f,.045f) };
+        var taillight = new BoxMesh { Size = new Vector3(.20f,.17f,.05f) };
+        var hub = new CylinderMesh { TopRadius = .13f, BottomRadius = .13f, Height = .22f, RadialSegments = 8 };
+        var mesh = new ArrayMesh();
+
+        AddSurface(mesh, Material(Colors.White),
+            (body, At(0,.72f,0)), (hood, At(0,1.03f,-1.29f)), (trunk, At(0,1.00f,1.65f)),
+            (cabin, At(0,1.31f,.08f)));
+        AddSurface(mesh, Glass,
+            (windshield, At(0,1.34f,-.96f, new Vector3(.32f,0,0))),
+            (windshield, At(0,1.34f,1.05f, new Vector3(-.32f,0,0))),
+            (pane, At(-.72f,1.36f,-.38f)), (pane, At(.72f,1.36f,-.38f)),
+            (pane, At(-.72f,1.36f,.46f)), (pane, At(.72f,1.36f,.46f)));
+
+        var trimMeshes = new List<(Mesh Mesh, Transform3D Transform)>
+        {
+            (bumper, At(0,.47f,-2.23f)), (bumper, At(0,.47f,2.23f)),
+            (grille, At(0,.66f,-2.25f)),
+            (mirror, At(-.84f,1.12f,-.62f)), (mirror, At(.84f,1.12f,-.62f))
+        };
+        var wheelBasis = new Basis(Vector3.Back, Mathf.Pi / 2);
+        var hubBasis = new Basis(Vector3.Back, Mathf.Pi / 2);
+        for (var side = -1; side <= 1; side += 2)
+        for (var end = -1; end <= 1; end += 2)
+        {
+            var position = new Vector3(side*.81f,.32f,end*1.35f);
+            trimMeshes.Add((wheel,new Transform3D(wheelBasis,position)));
+            trimMeshes.Add((hub,new Transform3D(hubBasis,position + new Vector3(side*.045f,0,0))));
+        }
+        AddSurface(mesh, Trim, trimMeshes.ToArray());
+        AddSurface(mesh, Lamp,
+            (headlight, At(-.58f,.78f,-2.25f)), (headlight, At(.58f,.78f,-2.25f)));
+        AddSurface(mesh, TailLamp,
+            (taillight, At(-.60f,.78f,2.25f)), (taillight, At(.60f,.78f,2.25f)));
+        return mesh;
+    }
+
+    private static Transform3D At(float x, float y, float z, Vector3 rotation = default) =>
+        new(Basis.FromEuler(rotation), new Vector3(x,y,z));
+
+    private static void AddSurface(ArrayMesh target, Material material,
+        params (Mesh Mesh, Transform3D Transform)[] parts)
+    {
+        var surface = new SurfaceTool();
+        surface.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var (mesh, transform) in parts) surface.AppendFrom(mesh, 0, transform);
+        surface.SetMaterial(material);
+        surface.Commit(target);
+        surface.Dispose();
+    }
 
     private static StandardMaterial3D Material(Color color) => new() { AlbedoColor = color, Roughness = .9f };
 }

@@ -9,9 +9,9 @@ public static class BuildingVisualStyle
     private static readonly BuildingRgb[] Palette =
     [
         new(.78f,.72f,.62f), new(.70f,.65f,.57f), new(.84f,.78f,.68f),
-        new(.63f,.65f,.65f), new(.72f,.70f,.65f), new(.55f,.58f,.59f),
+        new(.53f,.58f,.61f), new(.76f,.70f,.61f), new(.59f,.49f,.43f),
         new(.72f,.66f,.55f), new(.64f,.49f,.39f),
-        new(.48f,.52f,.53f), new(.58f,.60f,.59f)
+        new(.48f,.52f,.53f), new(.62f,.68f,.58f)
     ];
 
     public static int PaletteCount => Palette.Length;

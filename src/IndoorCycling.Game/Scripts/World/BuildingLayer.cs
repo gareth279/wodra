@@ -146,21 +146,27 @@ public partial class BuildingLayer : Node3D
                     addEntryDoor: category == "residential" && BuildingVisualStyle.ShouldAddFacadeDetail(building.DistanceFromRouteMeters),
                     addGarageDoor: string.Equals(tags.GetValueOrDefault("building"), "garage", StringComparison.OrdinalIgnoreCase),
                     addWeatherboardCourses: category == "residential" && building.DistanceFromRouteMeters <= 160,
-                    addWindowFrames: category == "residential" && building.DistanceFromRouteMeters <= 80); }
+                    addWindowFrames: category != "industrial/service" && BuildingVisualStyle.ShouldAddFacadeDetail(building.DistanceFromRouteMeters),
+                    addFacadePiers: (category is "commercial/retail" or "office" or "civic/public" or "university/education")
+                        && building.DistanceFromRouteMeters <= 160); }
                 catch (ArgumentException) { continue; }
                 Add(facadeVertices, geometry.Facade, facadeColour);
                 Add(facadeVertices, geometry.WeatherboardCourses, facadeColour.Darkened(.12f));
-                Add(facadeVertices, geometry.WindowFrames, facadeColour.Lightened(.22f));
+                Add(facadeVertices, geometry.FacadeBands, facadeColour.Darkened(.15f));
+                Add(facadeVertices, geometry.FacadePiers, facadeColour.Darkened(.10f));
+                Add(facadeVertices, geometry.WindowFrames, facadeColour.Lightened(.25f));
                 Add(roofVertices, geometry.Roof, roofColour);
                 // Keep glazing visually dark, but lift it above black so shaded
                 // facades retain a little readable blue-grey surface response.
-                Add(windowVertices, geometry.Windows, new Color(.18f,.23f,.27f));
+                Add(windowVertices, geometry.Windows, new Color(.25f,.35f,.40f));
                 Add(doorVertices, geometry.Doors, new Color(.25f,.17f,.12f));
                 Add(garageVertices, geometry.GarageDoors, new Color(.31f,.34f,.34f));
                 FacadeTriangleCount += geometry.FacadeTriangleCount;
                 RoofTriangleCount += geometry.RoofTriangleCount;
                 WindowTriangleCount += geometry.WindowTriangleCount;
                 TriangleCount += geometry.FacadeTriangleCount + geometry.RoofTriangleCount + geometry.WindowTriangleCount
+                    + geometry.FacadeBands.Length / 3 + geometry.WindowFrames.Length / 3
+                    + geometry.FacadePiers.Length / 3 + geometry.WeatherboardCourses.Length / 3
                     + geometry.Doors.Length / 3 + geometry.GarageDoors.Length / 3;
                 if (geometry.WindowCount > 0) DetailedBuildingCount++;
                 if (geometry.RoofTriangleCount > 0) RoofedBuildingCount++;
