@@ -132,6 +132,15 @@ Check(TrainerTelemetryFreshnessPolicy.IsFresh(freshStationaryZero, freshnessNow 
           TrainerRecoveryPolicy.AntTelemetryLossTimeout) && freshStationaryZero.PowerWatts == 0 &&
       freshStationaryZero.CadenceRpm == 0,
     "valid stationary zero power and cadence remain fresh rather than triggering recovery");
+var stationaryZeroStreamRemainsFresh = Enumerable.Range(0, 11).All(second =>
+{
+    var receivedAt = freshnessNow + TimeSpan.FromSeconds(second);
+    var notification = freshStationaryZero with { Timestamp = receivedAt };
+    return TrainerTelemetryFreshnessPolicy.IsFresh(notification, receivedAt + TimeSpan.FromSeconds(1),
+        TrainerRecoveryPolicy.AntTelemetryLossTimeout) && notification.PowerWatts == 0 && notification.CadenceRpm == 0;
+});
+Check(stationaryZeroStreamRemainsFresh,
+    "a ten-second stream of fresh zero-output notifications does not become a trainer disconnect");
 var staleFitSample = freshStationaryZero with { Timestamp = freshnessNow - TimeSpan.FromSeconds(10),
     PowerWatts = 240, CadenceRpm = 90, SpeedKph = 25, HeartRateBpm = 150 };
 var sanitizedFitSample = staleFitSample.ForRecording(freshnessNow);

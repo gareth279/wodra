@@ -181,7 +181,7 @@ public partial class GameBootstrap : Node
 			backend,
 			identity.ApplicationVersion,
 			channel,
-			canApply: () => Mode == SessionMode.None,
+			canApply: () => RideSessionNode.CanApplyUpdate,
 			log: (eventName, payload) => GameLogger.Log(eventName, payload),
 			backendFactory: selected => CreateUpdateBackend(repositoryUrl, selected),
 			setStagedChannel: selected =>

@@ -100,6 +100,68 @@ static class UpdaterStateTests
 
 	public static async Task RunAsync()
 	{
+		Require(UpdateInstallEligibilityPolicy.CanApply(false, false),
+			"an idle connected trainer does not block update installation");
+		Require(!UpdateInstallEligibilityPolicy.CanApply(true, false),
+			"an active or paused ride blocks update installation");
+		Require(!UpdateInstallEligibilityPolicy.CanApply(false, true),
+			"ride finalization blocks update installation until save work completes");
+		Require(!UpdateInstallEligibilityPolicy.CanApply(false, false, rideStartPending: true),
+			"starting a ride blocks update installation before active session state is committed");
+
+		var trainerConnectedDuringDownload = false;
+		var raceDownloadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var releaseRaceDownload = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var raceBackend = new FakeUpdaterBackend
+		{
+			Check = () => Task.FromResult<UpdateOffer?>(new UpdateOffer("0.1.0-alpha.2", "startup race", new object())),
+			Download = async (_, progress, _) =>
+			{
+				progress(40);
+				raceDownloadStarted.TrySetResult();
+				await releaseRaceDownload.Task;
+			}
+		};
+		raceBackend.Apply = _ =>
+		{
+			if (!trainerConnectedDuringDownload)
+				throw new InvalidOperationException("The startup race did not connect the trainer before apply.");
+		};
+		var raceService = new VelopackUpdateService(raceBackend, "0.1.0-alpha.1", "alpha",
+			() => UpdateInstallEligibilityPolicy.CanApply(rideIsActiveOrPaused: false, rideFinalizationPending: false),
+			(_, _) => { });
+		await raceService.CheckForUpdatesAsync();
+		var racingDownload = raceService.DownloadAndInstallAsync();
+		await raceDownloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+		trainerConnectedDuringDownload = true;
+		releaseRaceDownload.SetResult();
+		var raceResult = await racingDownload;
+		Require(trainerConnectedDuringDownload && raceBackend.ApplyCalls == 1 && raceResult.FailureKind == "restart-not-started",
+			"startup auto-connect completing during update download does not defer apply without an unfinished ride");
+
+		var unfinishedRide = true;
+		var rideFinalizationPending = false;
+		var rideGateBackend = new FakeUpdaterBackend
+		{
+			Check = () => Task.FromResult<UpdateOffer?>(new UpdateOffer("0.1.0-alpha.2", "ride gate", new object()))
+		};
+		var rideGateService = new VelopackUpdateService(rideGateBackend, "0.1.0-alpha.1", "alpha",
+			() => UpdateInstallEligibilityPolicy.CanApply(unfinishedRide, rideFinalizationPending), (_, _) => { });
+		await rideGateService.CheckForUpdatesAsync();
+		var blockedActiveRide = await rideGateService.DownloadAndInstallAsync();
+		Require(blockedActiveRide.Status == UpdaterStatus.Staged && rideGateBackend.ApplyCalls == 0,
+			"active and paused ride state keeps an update staged");
+		unfinishedRide = false;
+		rideFinalizationPending = true;
+		var blockedFinalization = rideGateService.ApplyStagedUpdate();
+		Require(blockedFinalization.Status == UpdaterStatus.Staged && rideGateBackend.ApplyCalls == 0,
+			"staged update remains blocked while completed ride data is being saved");
+		rideFinalizationPending = false;
+		rideGateBackend.Apply = _ => { };
+		var appliedAfterSave = rideGateService.ApplyStagedUpdate();
+		Require(appliedAfterSave.FailureKind == "restart-not-started" && rideGateBackend.ApplyCalls == 1,
+			"saved ride becomes update-eligible after finalization completes");
+
 		var visible = true;
 		var safeToApply = false;
 		var backend = new FakeUpdaterBackend();
