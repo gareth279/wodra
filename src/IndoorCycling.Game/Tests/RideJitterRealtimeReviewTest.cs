@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -17,6 +18,17 @@ public partial class RideJitterRealtimeReviewTest : Node
     private ulong _lastMemorySampleUsec;
     private long _systemWorkingSetBytes;
     private long _privateCommitBytes;
+    private long _lastAllocatedBytes;
+    private int _lastGen0Collections;
+    private int _lastGen1Collections;
+    private int _lastGen2Collections;
+    private double? _lastTotalCpuMs;
+    private double? _processCpuPercent;
+    private ulong _lastCpuSampleUsec;
+    private ulong _lastSceneCountersUsec;
+    private RideWorldDiagnostic? _sceneCounters;
+    private RideFramePacingRecorder? _framePacingRecorder;
+    private double? _lastSamplingOverheadMs;
     private RideSessionNode? _session;
     private RideWorldView? _world;
     private HudController? _hud;
@@ -30,12 +42,16 @@ public partial class RideJitterRealtimeReviewTest : Node
     private double _captureDistanceMeters;
     private string _phase = "setup";
     private bool _recording;
+    private bool _continuousValidation;
     private ulong _startedAt;
     private ulong _lastFrameAt;
     private double _sceneSetupMs;
     private double _routeLoadMs;
     private double _warmupMs;
     private int _warmupFrames;
+    private (long? Mesh, long? Surface, long? Draw, long? Specialization) _pipelineAtProcessStart;
+    private (long? Mesh, long? Surface, long? Draw, long? Specialization) _pipelineAfterRouteLoad;
+    private (long? Mesh, long? Surface, long? Draw, long? Specialization) _pipelineAfterWarmup;
 
     public override async void _Ready()
     {
@@ -43,6 +59,7 @@ public partial class RideJitterRealtimeReviewTest : Node
         try
         {
             var sceneSetupStarted = Time.GetTicksUsec();
+            _pipelineAtProcessStart = CapturePipelineCompilationCounts();
             var args = OS.GetCmdlineUserArgs();
             var studyArg = args.FirstOrDefault(arg => arg.StartsWith("--visual-study=", StringComparison.Ordinal));
             var study = studyArg?.Split('=', 2)[1];
@@ -173,6 +190,7 @@ public partial class RideJitterRealtimeReviewTest : Node
             if (!await _session.StartTrainerSessionAsync(selectedRoute))
                 throw new InvalidOperationException($"Could not start production RideScreen on route {_routeId}.");
             _routeLoadMs = (Time.GetTicksUsec() - routeLoadStarted) / 1000d;
+            _pipelineAfterRouteLoad = CapturePipelineCompilationCounts();
             var hud = screen.GetNode<HudController>("HudController");
             _hud = hud;
             hud.Show();
@@ -242,6 +260,7 @@ public partial class RideJitterRealtimeReviewTest : Node
                 _warmupFrames++;
             }
             _warmupMs = (Time.GetTicksUsec() - warmupStarted) / 1000d;
+            _pipelineAfterWarmup = CapturePipelineCompilationCounts();
             if (_session.CurrentRideState.DistanceMeters < targetDistance ||
                 (study is null && _session.CurrentRideState.VirtualSpeedKph is (< 18 or > 23)))
             {
@@ -304,6 +323,16 @@ public partial class RideJitterRealtimeReviewTest : Node
                 _phase = "continuous-production-ride";
                 _startedAt = Time.GetTicksUsec();
                 _lastFrameAt = _startedAt;
+                _continuousValidation = true;
+                _framePacingRecorder = new RideFramePacingRecorder();
+                _lastAllocatedBytes = GC.GetTotalAllocatedBytes(precise: false);
+                _lastGen0Collections = GC.CollectionCount(0);
+                _lastGen1Collections = GC.CollectionCount(1);
+                _lastGen2Collections = GC.CollectionCount(2);
+                _sceneCounters = _world.GetDiagnosticState();
+                _lastSceneCountersUsec = _startedAt;
+                _lastCpuSampleUsec = _startedAt;
+                _lastTotalCpuMs = _memoryProcess?.TotalProcessorTime.TotalMilliseconds;
                 _recording = true;
                 GD.Print($"[ProductionSceneryRide] start route={_routeId} quality={graphicsQuality} distance={validationStart:F1}m target={validationEnd:F1}m");
                 var deadline = Time.GetTicksMsec() + 3_600_000UL;
@@ -321,12 +350,30 @@ public partial class RideJitterRealtimeReviewTest : Node
                     await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 }
                 _recording = false;
-                var validationCsv = Path.Combine(output, "production-scenery-ride.csv");
-                File.WriteAllText(validationCsv, _csv.ToString(), new UTF8Encoding(false));
-                WriteSummary(validationCsv, Path.Combine(output, "production-scenery-summary.txt"));
+                var framePacingJson = Path.Combine(output, "production-scenery-frame-pacing.json");
+                File.WriteAllText(framePacingJson, _framePacingRecorder!.ToJson(_routeId,
+                    RenderingServer.GetCurrentRenderingMethod(), RenderingServer.GetCurrentRenderingDriverName(),
+                    "warmed continuous production RideScreen traversal; screenshot capture outside interval"), new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(output, "production-scenery-summary.txt"), _framePacingRecorder.ToTextSummary(), new UTF8Encoding(false));
+                var appSessionId = GameLogger.SessionId
+                    ?? throw new InvalidOperationException("The production diagnostic session was not initialized.");
+                var diagnosticExport = await DiagnosticSessionExporter.ExportAsync(appSessionId, includeScreenshots: false, reduced: true);
+                if (!diagnosticExport.Success || diagnosticExport.Path is null)
+                    throw new InvalidOperationException($"Production diagnostic export failed: {diagnosticExport.Message}");
+                using (var archive = ZipFile.OpenRead(diagnosticExport.Path))
+                {
+                    var entry = archive.GetEntry("frame-pacing.json")
+                        ?? throw new InvalidDataException("Production diagnostic export omitted frame-pacing.json.");
+                    using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+                    var exportedPacing = await reader.ReadToEndAsync();
+                    using var json = JsonDocument.Parse(exportedPacing);
+                    if (json.RootElement.GetProperty("status").GetString() != "available")
+                        throw new InvalidDataException("Production diagnostic export did not contain an available RideScreen pacing capture.");
+                    File.WriteAllText(Path.Combine(output, "production-diagnostic-frame-pacing.json"), exportedPacing, new UTF8Encoding(false));
+                }
                 CaptureViewport(screen.GetViewport(), Path.Combine(output, "ride-screen-end.png"));
                 WriteMetadata(output, screen, mainWindow, requestedRiderCount, _graphicsProfile);
-                GD.Print($"[ProductionSceneryRide] PASS route={_routeId} quality={graphicsQuality} distance={_session.CurrentRideState.DistanceMeters:F1}m frames={_csv.ToString().Count(c => c == '\n') - 1} csv={validationCsv}");
+                GD.Print($"[ProductionSceneryRide] PASS route={_routeId} quality={graphicsQuality} distance={_session.CurrentRideState.DistanceMeters:F1}m frames={_framePacingRecorder.SampleCount} framePacing={framePacingJson}");
                 await ShutdownAndQuit(0);
                 return;
             }
@@ -374,6 +421,11 @@ public partial class RideJitterRealtimeReviewTest : Node
     public override void _Process(double delta)
     {
         if (!_recording || _session is null || _world is null) return;
+        if (_continuousValidation)
+        {
+            RecordContinuousFrame();
+            return;
+        }
         var rider = _world.PlayerRider;
         var camera = _world.InspectionCamera;
         var state = _session.CurrentRideState;
@@ -415,6 +467,85 @@ public partial class RideJitterRealtimeReviewTest : Node
             .Append(F(_world.LastRiderPresentationMilliseconds)).Append(',')
             .Append(F(_world.LastAmbientFollowingMilliseconds)).Append(',')
             .Append(F(_world.LastAmbientClearanceMilliseconds)).AppendLine();
+    }
+
+    private void RecordContinuousFrame()
+    {
+        var recorder = _framePacingRecorder;
+        if (recorder is null || _session is null || _world is null) return;
+        var samplingStartedAt = Stopwatch.GetTimestamp();
+        var tick = Time.GetTicksUsec();
+        var wallMs = (tick - _lastFrameAt) / 1000d;
+        _lastFrameAt = tick;
+        var now = (tick - _startedAt) / 1_000_000d;
+        SampleProcessMemory();
+        if (_lastSceneCountersUsec == 0 || tick - _lastSceneCountersUsec >= 500_000)
+        {
+            _sceneCounters = _world.GetDiagnosticState();
+            _lastSceneCountersUsec = tick;
+        }
+        var allocatedTotal = GC.GetTotalAllocatedBytes(precise: false);
+        var allocatedBytes = Math.Max(0, allocatedTotal - _lastAllocatedBytes);
+        _lastAllocatedBytes = allocatedTotal;
+        var gen0 = GC.CollectionCount(0);
+        var gen1 = GC.CollectionCount(1);
+        var gen2 = GC.CollectionCount(2);
+        var gen0Delta = Math.Max(0, gen0 - _lastGen0Collections);
+        var gen1Delta = Math.Max(0, gen1 - _lastGen1Collections);
+        var gen2Delta = Math.Max(0, gen2 - _lastGen2Collections);
+        _lastGen0Collections = gen0;
+        _lastGen1Collections = gen1;
+        _lastGen2Collections = gen2;
+        double? renderCpuMs = null;
+        double? renderGpuMs = null;
+        try
+        {
+            var viewportRid = GetViewport().GetViewportRid();
+            var renderCpu = RenderingServer.ViewportGetMeasuredRenderTimeCpu(viewportRid);
+            var renderGpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(viewportRid);
+            if (double.IsFinite(renderCpu) && renderCpu > 0) renderCpuMs = renderCpu;
+            if (double.IsFinite(renderGpu) && renderGpu > 0) renderGpuMs = renderGpu;
+        }
+        catch { }
+        var world = _sceneCounters;
+        var sceneAgeMs = world is null ? (double?)null : Math.Max(0, (tick - _lastSceneCountersUsec) / 1000d);
+        var sample = new RideFramePacingSample(
+            ElapsedSeconds: now,
+            RouteDistanceMeters: _session.CurrentRideState.DistanceMeters,
+            WallFrameMs: wallMs,
+            ProcessMonitorSnapshotMs: Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000d,
+            PhysicsProcessMonitorSnapshotMs: Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000d,
+            RenderCpuMs: renderCpuMs,
+            RenderGpuMs: renderGpuMs,
+            SceneryUpdateMs: _world.LastSceneryUpdateMilliseconds,
+            AmbientBuildMs: _world.LastAmbientBuildMilliseconds,
+            AmbientUpdateMs: _world.LastAmbientUpdateMilliseconds,
+            RiderPresentationMs: _world.LastRiderPresentationMilliseconds,
+            DrawCalls: (long)Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame),
+            RenderObjects: (long)Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame),
+            RenderPrimitives: (long)Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame),
+            RenderVideoMemoryBytes: (long)Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed),
+            ProcessWorkingSetBytes: _systemWorkingSetBytes,
+            PrivateCommitBytes: _privateCommitBytes,
+            AllocatedBytes: allocatedBytes,
+            Gen0Collections: gen0Delta,
+            Gen1Collections: gen1Delta,
+            Gen2Collections: gen2Delta,
+            VisibleTerrainChunks: world?.VisibleTerrainChunks,
+            VisibleVegetationChunks: world?.VisibleVegetationChunks,
+            TreesLoaded: world?.TreesLoaded,
+            AmbientActors: world is { } actors ? actors.AmbientCars + actors.AmbientPedestrians : null,
+            AiRiders: world?.AiRiders,
+            SceneCountersAgeMs: sceneAgeMs,
+            ProcessCpuPercent: _processCpuPercent is { } processCpu ? (long)Math.Round(processCpu) : null,
+            SamplingOverheadMs: _lastSamplingOverheadMs,
+            PipelineCompilationsMesh: ReadReviewCounter(Performance.Monitor.PipelineCompilationsMesh),
+            PipelineCompilationsSurface: ReadReviewCounter(Performance.Monitor.PipelineCompilationsSurface),
+            PipelineCompilationsDraw: ReadReviewCounter(Performance.Monitor.PipelineCompilationsDraw),
+            PipelineCompilationsSpecialization: ReadReviewCounter(Performance.Monitor.PipelineCompilationsSpecialization),
+            RenderedFps: ReadReviewCounter(Performance.Monitor.TimeFps));
+        recorder.Record(sample);
+        _lastSamplingOverheadMs = Stopwatch.GetElapsedTime(samplingStartedAt).TotalMilliseconds;
     }
 
     private async Task CapturePhase(string phase, int seconds, string output, bool motion = false)
@@ -1339,11 +1470,25 @@ public partial class RideJitterRealtimeReviewTest : Node
             "route_load_ms=" + _routeLoadMs.ToString("F1", CultureInfo.InvariantCulture),
             "warmup_ms=" + _warmupMs.ToString("F1", CultureInfo.InvariantCulture),
             "warmup_frames=" + _warmupFrames.ToString(CultureInfo.InvariantCulture),
+            "pipeline_compilations_process_start=" + FormatPipelineCompilationCounts(_pipelineAtProcessStart),
+            "pipeline_compilations_after_route_load=" + FormatPipelineCompilationCounts(_pipelineAfterRouteLoad),
+            "pipeline_compilations_after_warmup=" + FormatPipelineCompilationCounts(_pipelineAfterWarmup),
             "system_working_set_bytes=" + _systemWorkingSetBytes.ToString(CultureInfo.InvariantCulture),
             "private_commit_bytes=" + _privateCommitBytes.ToString(CultureInfo.InvariantCulture)
         };
         File.WriteAllLines(Path.Combine(output, "metadata.txt"), lines, new UTF8Encoding(false));
     }
+
+    private static (long? Mesh, long? Surface, long? Draw, long? Specialization) CapturePipelineCompilationCounts() =>
+        (ReadReviewCounter(Performance.Monitor.PipelineCompilationsMesh),
+            ReadReviewCounter(Performance.Monitor.PipelineCompilationsSurface),
+            ReadReviewCounter(Performance.Monitor.PipelineCompilationsDraw),
+            ReadReviewCounter(Performance.Monitor.PipelineCompilationsSpecialization));
+
+    private static string FormatPipelineCompilationCounts((long? Mesh, long? Surface, long? Draw, long? Specialization) counts) =>
+        $"mesh={FormatCount(counts.Mesh)};surface={FormatCount(counts.Surface)};draw={FormatCount(counts.Draw)};specialization={FormatCount(counts.Specialization)}";
+
+    private static string FormatCount(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "unavailable";
 
     private async Task ShutdownAndQuit(int exitCode)
     {
@@ -1361,15 +1506,34 @@ public partial class RideJitterRealtimeReviewTest : Node
     }
 
     private static void SendSteering(Key key, bool pressed) => Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
+    private static long? ReadReviewCounter(Performance.Monitor monitor)
+    {
+        try
+        {
+            var value = Performance.GetMonitor(monitor);
+            return double.IsFinite(value) && value >= 0 ? (long)Math.Round(value) : null;
+        }
+        catch { return null; }
+    }
+
     private void SampleProcessMemory(bool force = false)
     {
         var now = Time.GetTicksUsec();
         if (!force && _memoryProcess is null) return;
-        if (!force && now - _lastMemorySampleUsec < 100_000) return;
+        if (!force && now - _lastMemorySampleUsec < 1_000_000) return;
         _memoryProcess ??= Process.GetCurrentProcess();
         _memoryProcess.Refresh();
         _systemWorkingSetBytes = _memoryProcess.WorkingSet64;
         _privateCommitBytes = _memoryProcess.PrivateMemorySize64;
+        var totalCpuMs = _memoryProcess.TotalProcessorTime.TotalMilliseconds;
+        if (_lastTotalCpuMs is { } previousCpu && _lastCpuSampleUsec > 0 && now > _lastCpuSampleUsec)
+        {
+            var intervalMs = (now - _lastCpuSampleUsec) / 1000d;
+            var cpuDeltaMs = Math.Max(0, totalCpuMs - previousCpu);
+            _processCpuPercent = Math.Clamp(100 * cpuDeltaMs / (intervalMs * Math.Max(1, System.Environment.ProcessorCount)), 0, 100);
+        }
+        _lastTotalCpuMs = totalCpuMs;
+        _lastCpuSampleUsec = now;
         _lastMemorySampleUsec = now;
     }
     private async Task Settle(int frames) { for (var i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
