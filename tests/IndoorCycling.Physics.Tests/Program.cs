@@ -92,6 +92,7 @@ var tests = new (string Name, Action Run)[]
 	,("Diagnostic ZIP prioritizes bounded tails of current logs before recent history", DiagnosticCurrentLogsArePrioritized)
 	,("Diagnostic collector reads active sessions and reports missing or locked logs", DiagnosticCurrentLogReadFailures)
 	,("Diagnostic session catalog selects matching Wodra, rotated Godot, and marker files", DiagnosticSessionFilesAreScoped)
+	,("Ride pacing diagnostics bound long-frame details and preserve unavailable metrics", RideFramePacingDiagnosticsAreBounded)
 	,("Explorer navigation normalizes mixed Windows separators", ExplorerPathNormalization)
     ,("Game features default off and persist independently per profile", GameFeaturesPersistPerProfile)
     ,("Publisher smoke user-data guard rejects missing roots and path-prefix escapes", PublisherUserDataIsolationGuard)
@@ -701,6 +702,67 @@ static void SteeringFollowsWideningTrailCorridor()
     }
     Assert(steering.LateralOffsetMeters >= widestCorridor - .2,
         "A held steering input should be able to follow an expanding branch corridor instead of stalling at its former edge.");
+}
+
+static void RideFramePacingDiagnosticsAreBounded()
+{
+    var recorder = new RideFramePacingRecorder();
+    for (var i = 0; i < 300; i++)
+    {
+        var wall = i switch { 0 => 16.66, 1 => 20, 2 => 33.33, 3 => 49.5, 4 => 50, 5 => 101, _ => 34 };
+        recorder.Record(new RideFramePacingSample(ElapsedSeconds: i / 60d, RouteDistanceMeters: i,
+            WallFrameMs: wall, RideSessionProcessMs: i == 0 ? 0 : 4,
+            RenderCpuMs: i == 0 ? 0 : null, RenderGpuMs: null, DrawCalls: 0,
+            PipelineCompilationsDraw: i, RenderedFps: 60));
+    }
+
+    using var json = JsonDocument.Parse(recorder.ToJson("test-route", "Compatibility", "OpenGL3"));
+    var root = json.RootElement;
+    Assert(root.GetProperty("sampleCount").GetInt64() == 300, "all timing samples are counted");
+    Assert(root.GetProperty("thresholds").GetProperty("atOrOver33_33Ms").GetInt64() == 298,
+        "the 33.33 ms threshold count is exact");
+    Assert(root.GetProperty("thresholds").GetProperty("atOrOver50Ms").GetInt64() == 2 &&
+        root.GetProperty("thresholds").GetProperty("atOrOver100Ms").GetInt64() == 1,
+        "50 ms and 100 ms threshold counts are exact");
+    var details = root.GetProperty("longFrameDetails");
+    Assert(details.GetProperty("retained").GetInt32() == RideFramePacingRecorder.LongFrameCapacity &&
+        details.GetProperty("droppedOldest").GetInt64() == 42,
+        "long-frame detail storage stays fixed and reports overwritten events");
+    Assert(details.GetProperty("frames")[0].GetProperty("sample").GetProperty("routeDistanceMeters").GetDouble() == 44,
+        "the ring retains recent route positions in chronological order");
+    var gpu = root.GetProperty("timings").GetProperty("rendererGpuMs");
+    Assert(!gpu.GetProperty("available").GetBoolean() && gpu.GetProperty("samples").GetInt64() == 0 &&
+        gpu.GetProperty("unavailableSamples").GetInt64() == 300,
+        "an unavailable renderer counter stays distinct from measured zero");
+    var cpu = root.GetProperty("timings").GetProperty("rendererCpuMs");
+    Assert(cpu.GetProperty("available").GetBoolean() && cpu.GetProperty("samples").GetInt64() == 1,
+        "a measured zero render CPU sample remains available data");
+    var drawCalls = root.GetProperty("counters").GetProperty("drawCalls");
+    Assert(drawCalls.GetProperty("available").GetBoolean() && drawCalls.GetProperty("max").GetInt64() == 0,
+        "a zero draw-call sample is preserved as measured data");
+    var pipeline = root.GetProperty("counters").GetProperty("pipelineCompilationsDrawCumulative");
+    Assert(pipeline.GetProperty("first").GetInt64() == 0 && pipeline.GetProperty("last").GetInt64() == 299,
+        "cumulative draw-pipeline counters retain their before/after values");
+    var renderedFps = root.GetProperty("counters").GetProperty("godotRenderedFpsOneSecondMonitor");
+    Assert(renderedFps.GetProperty("mean").GetDouble() == 60,
+        "the one-second rendered-FPS monitor is included independently of callback intervals");
+
+    var monitorSnapshotRecorder = new RideFramePacingRecorder();
+    monitorSnapshotRecorder.Record(new RideFramePacingSample(RouteDistanceMeters: 1234.5, WallFrameMs: 16.67,
+        ProcessMonitorSnapshotMs: 101, PhysicsProcessMonitorSnapshotMs: 102, RenderCpuMs: 101, RenderGpuMs: 102));
+    using var monitorSnapshotJson = JsonDocument.Parse(monitorSnapshotRecorder.ToJson("test-route", "Compatibility", "OpenGL3"));
+    Assert(monitorSnapshotJson.RootElement.GetProperty("longFrameDetails").GetProperty("total").GetInt64() == 0 &&
+        !monitorSnapshotJson.RootElement.GetProperty("timings").TryGetProperty("godotProcessCallbackMs", out _),
+        "delayed Godot monitor snapshots do not inflate per-frame callback timing or long-frame counts");
+
+    var callbackRecorder = new RideFramePacingRecorder();
+    callbackRecorder.Record(new RideFramePacingSample(RouteDistanceMeters: 1234.5, WallFrameMs: 16.67, RideSessionProcessMs: 101));
+    using var callbackJson = JsonDocument.Parse(callbackRecorder.ToJson("test-route", "Compatibility", "OpenGL3"));
+    var callbackDetails = callbackJson.RootElement.GetProperty("longFrameDetails");
+    Assert(callbackDetails.GetProperty("total").GetInt64() == 1 &&
+        callbackDetails.GetProperty("frames")[0].GetProperty("triggers").GetInt32() == 2 &&
+        callbackDetails.GetProperty("frames")[0].GetProperty("sample").GetProperty("routeDistanceMeters").GetDouble() == 1234.5,
+        "a directly measured slow RideSession callback is retained with its route position even if wall time did not spike");
 }
 
 static void Assert(bool condition, string message)

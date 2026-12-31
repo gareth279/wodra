@@ -55,7 +55,8 @@ public static class DiagnosticSessionExporter
 		}, new JsonSerializerOptions { WriteIndented = true });
 		var reserved = new List<(string Name, string Data)>
 		{
-			("build.txt", build), ("settings-sanitized.json", settings), ("session.json", sessionJson)
+			("build.txt", build), ("settings-sanitized.json", settings), ("session.json", sessionJson),
+			("frame-pacing.json", RideSessionNode.FramePacingExportJson(session.Id))
 		};
 		var exclusions = new List<string>();
 		if (!includeScreenshots)
