@@ -51,6 +51,11 @@ public partial class RiderTrafficRideScreenReviewTest : Node
             if (world.PlayerRider.VisualStyle != CyclistVisualStyle.Road || !world.PlayerRider.UsesEnhancedPresentation)
                 throw new InvalidOperationException($"Normal road RideScreen did not select the enhanced road rider with WODRA_VISUAL_PILOT unset: style={world.PlayerRider.VisualStyle}, enhanced={world.PlayerRider.UsesEnhancedPresentation}, imported={world.PlayerRider.UsesImportedModel}.");
             GD.Print($"[RiderTrafficRideScreenReview] player presentation={world.PlayerRider.VisualStyle}, enhanced={world.PlayerRider.UsesEnhancedPresentation}, imported={world.PlayerRider.UsesImportedModel}");
+            var nonPlayerVisuals = world.FindChildren("*", "Node3D", true, false).OfType<CyclistVisual>()
+                .Where(visual => visual != world.PlayerRider).ToArray();
+            if (nonPlayerVisuals.Length == 0 || nonPlayerVisuals.Any(visual => visual.VisualStyle != CyclistVisualStyle.Legacy))
+                throw new InvalidOperationException($"Non-player riders did not retain their legacy presentation: count={nonPlayerVisuals.Length}, styles={string.Join(',', nonPlayerVisuals.Select(visual => visual.VisualStyle))}.");
+            GD.Print($"[RiderTrafficRideScreenReview] non-player rider presentation=Legacy count={nonPlayerVisuals.Length}");
 
             session.JumpToRouteDistance("720");
             session.ConfirmDebugDistanceJump();
@@ -100,6 +105,11 @@ public partial class RiderTrafficRideScreenReviewTest : Node
                     framesCaptured++;
                 }
             }
+            var playerRig = world.PlayerRider.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().Single();
+            var playerSteerer = world.PlayerRider.FindChild("Steerer", true, false) as Node3D;
+            if (!VisualPilotContacts.Check(world.PlayerRider, playerRig, playerSteerer, "road"))
+                throw new InvalidOperationException("No-override Road rider grip, pedal, helmet strap, head attachment, or helmet clearance regression.");
+            GD.Print("[RiderTrafficRideScreenReview] PASS: enhanced Road helmet head attachment, Y strap joins, head-phase clearance, grip and pedal contacts");
             var diagnostic = world.GetDiagnosticState();
             if (diagnostic.AiRiders < 3) throw new InvalidOperationException($"RideScreen did not load the test rider population: {diagnostic.AiRiders}.");
             if (diagnostic.AmbientCars <= 0) throw new InvalidOperationException("Production RideScreen did not spawn ambient vehicles for the collision scenario.");

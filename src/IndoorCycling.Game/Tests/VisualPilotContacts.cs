@@ -159,6 +159,36 @@ internal static class VisualPilotContacts
     private static bool CheckHelmet(CyclistVisual rider, Skeleton3D rig)
     {
         var helmet = (MeshInstance3D)rider.FindChild("PilotHelmet",true,false);
+        var attachment = rider.FindChild("CyclingHelmetHeadAttachment",true,false) as BoneAttachment3D;
+        if (attachment is null || attachment.BoneName != "head" || !attachment.IsAncestorOf(helmet) ||
+            !helmet.Visible || helmet.Mesh is null || helmet.Mesh.GetSurfaceCount() != 2)
+        {
+            GD.Print("Pilot helmet attachment/visibility/surface contract failed");
+            return false;
+        }
+
+        var shellVertices = helmet.Mesh.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var strapArrays = helmet.Mesh.SurfaceGetArrays(1);
+        var strapVertices = strapArrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var strapColors = strapArrays[(int)Mesh.ArrayType.Color].AsColorArray();
+        var strapWeb = new Color("263039");
+        int JoinedStrapVertices(int side) => Enumerable.Range(0, strapVertices.Length).Count(index =>
+            Math.Abs(strapColors[index].R - strapWeb.R) < .01f &&
+            Math.Abs(strapColors[index].G - strapWeb.G) < .01f &&
+            Math.Abs(strapColors[index].B - strapWeb.B) < .01f &&
+            strapVertices[index].DistanceTo(new Vector3(side * .060f, -.022f, .007f)) <= .012f);
+        var leftJoinVertices = JoinedStrapVertices(-1);
+        var rightJoinVertices = JoinedStrapVertices(1);
+        var minimumShellVertices = rider.VisualStyle == CyclistVisualStyle.MountainBike ? 1350 : 1000;
+        if (shellVertices.Length < minimumShellVertices || strapVertices.Length < 1000 ||
+            leftJoinVertices < 8 || rightJoinVertices < 8)
+        {
+            GD.Print($"Pilot helmet fit/strap geometry failed: shellVertices={shellVertices.Length}, " +
+                $"strapVertices={strapVertices.Length}, leftYJoin={leftJoinVertices}, rightYJoin={rightJoinVertices}, style={rider.VisualStyle}");
+            return false;
+        }
+        GD.Print($"Pilot helmet style={rider.VisualStyle} follows head bone; shellVertices={shellVertices.Length}, " +
+            $"strapYJoinVertices={leftJoinVertices}/{rightJoinVertices}");
         var skin = new SkinSamples((MeshInstance3D)rider.FindChild("Human",true,false),0,rig,false);
         var faces = helmet.Mesh.GetFaces();
         int head = rig.FindBone("head");
@@ -179,6 +209,13 @@ internal static class VisualPilotContacts
         }
         GD.Print($"Pilot helmet surface crossings={hits}");
         return hits==0;
+    }
+
+    public static bool CheckEnhancedHelmet(CyclistVisual rider)
+    {
+        if (rider.VisualStyle == CyclistVisualStyle.Legacy || !rider.UsesEnhancedPresentation) return false;
+        var rig = (Skeleton3D)rider.FindChildren("*", "Skeleton3D", true, false).Single();
+        return CheckHelmet(rider, rig);
     }
 
     public static bool Check(CyclistVisual rider, Skeleton3D rig, Node3D? steer, string mode)

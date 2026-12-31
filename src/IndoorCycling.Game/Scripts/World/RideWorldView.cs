@@ -703,7 +703,7 @@ public partial class RideWorldView : Node3D
             {
                 if (riderState.RiderId != "ghost") continue;
                 visual = new CyclistVisual { Name = "GhostCyclist" };
-                visual.Build(5, _activeRiderVisualStyle);
+                visual.Build(5, CyclistVisualStyle.Legacy);
                 (_aiVisualRoot ?? this).AddChild(visual);
                 _riderVisuals["ghost"] = visual;
             }
@@ -899,7 +899,7 @@ public partial class RideWorldView : Node3D
             if (!_remoteVisuals.TryGetValue(remote.RiderId, out var visual))
             {
                 visual = new CyclistVisual { Name = "RemoteCyclist_" + remote.RiderId };
-                visual.Build(StringComparer.Ordinal.GetHashCode(remote.RiderId) & int.MaxValue, _activeRiderVisualStyle);
+                visual.Build(StringComparer.Ordinal.GetHashCode(remote.RiderId) & int.MaxValue, CyclistVisualStyle.Legacy);
                 visual.Visible = false;
                 var name = new Label3D
                 {
@@ -1380,7 +1380,7 @@ public partial class RideWorldView : Node3D
         {
             var controller = _aiPopulation.Controllers[i];
             var aiVisual = new CyclistVisual { Name = $"AiCyclist{i + 1:D2}_{controller.Profile.DisplayName}" };
-            aiVisual.Build(i + 1, _activeRiderVisualStyle);
+            aiVisual.Build(i + 1, CyclistVisualStyle.Legacy);
             _aiVisualRoot.AddChild(aiVisual);
             _riderVisuals[controller.RiderId] = aiVisual;
         }
@@ -1845,7 +1845,7 @@ public partial class RideWorldView : Node3D
         {
             var controller = new PacerRiderController(preset);
             var visual = new CyclistVisual { Name = $"OfflinePacer_{preset.Id}" };
-            visual.Build(4 + _pacers.Count, _activeRiderVisualStyle);
+            visual.Build(4 + _pacers.Count, CyclistVisualStyle.Legacy);
             var material = new StandardMaterial3D
             {
                 AlbedoTexture = GD.Load<Texture2D>(PacerEffortPreset.CatTexturePath(preset.Id)),
