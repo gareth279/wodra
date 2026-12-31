@@ -99,3 +99,7 @@ This matched solo run cleared the 60 FPS target. The earlier 12-rider harness st
 The actual RideScreen camera review rendered 24 images at 1500 × 900 and 1920 × 1080 across all six presets, with debug overlay on and off. HUD exclusion passed. The final steady-follow gate passed after 180 frames: rider distance range 0.151 m, maximum camera step 0.214 m, and persistent safe rectangle `(0, 0), (0.70478505, 0.8765432)`. Godot then printed renderer RID, texture and ObjectDB leak warnings on process shutdown. The gate completed successfully, but the teardown warnings are retained here as an unresolved harness limitation.
 
 The candidate car RideScreen interaction and the mapped signal clearance checks passed. The production run did not yield a visible car close-up, and there is no additional suburb/rural mapped structure example in this pilot. The city facades remain conspicuously bright and the terrain broad and plain in places; this evidence pass did not make further art changes. PR #198 remains a draft pending the owner’s visual decision.
+
+### Normal road and MTB rider selection
+
+The road and MTB appearances now follow the production route discipline when no diagnostic override is set. The focused native RideScreen verification, captures, and ordinary-user selection table are in [rider-defaults](rider-defaults/README.md). The normal route picker and Start Ride path select the enhanced MTB model for MountainBike routes and the enhanced road model for the remaining disciplines.

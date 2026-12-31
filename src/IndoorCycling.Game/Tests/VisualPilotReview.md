@@ -1,9 +1,11 @@
 # Rider and bike visual pilot
 
-Alpha.100 base ab49bd0. The default remains the existing imported cyclist. Set
-WODRA_VISUAL_PILOT to road or mtb for a whole process, including all visible
-cyclists, then restart without it to restore stock visuals. No route selection
-or simulation state is involved.
+The enhanced road presentation is the default for ordinary rides. Route
+discipline selects the enhanced MTB presentation for MountainBike routes, so
+Signal Hill and the XC skills route do not need a developer setting. With
+`WODRA_VISUAL_PILOT` unset, normal RideScreen uses route discipline. For
+diagnosis only, set it to `road`, `mtb`, or `legacy` to force one presentation
+for all visible riders.
 
 ## Review on Windows
 
@@ -15,18 +17,23 @@ after the usual asset import:
 Set-Location src/IndoorCycling.Game
 dotnet build IndoorCycling.Game.csproj
 $env:WODRA_REVIEW_DIR = Join-Path $env:TEMP WodraVisualPilot
-foreach ($mode in 'baseline','road','mtb') {
+Remove-Item Env:WODRA_VISUAL_PILOT -ErrorAction SilentlyContinue
+godot --resolution 800x600 --rendering-method gl_compatibility Tests/VisualPilotReview.tscn
+if ($LASTEXITCODE) { throw "Default road review failed" }
+foreach ($mode in 'legacy','road','mtb') {
     $env:WODRA_VISUAL_PILOT = $mode
     godot --resolution 800x600 --rendering-method gl_compatibility Tests/VisualPilotReview.tscn
     if ($LASTEXITCODE) { throw "Review failed for $mode" }
 }
+Remove-Item Env:WODRA_VISUAL_PILOT -ErrorAction SilentlyContinue
 godot Tests/RiderBikePreview.tscn -- --capture-preview
 godot
-Remove-Item Env:WODRA_VISUAL_PILOT
 Remove-Item Env:WODRA_REVIEW_DIR
 ```
 
-The last two launches use MTB. Repeat with road and without the variable.
+The direct `godot` launch after the review loop uses route-discipline selection
+when RideScreen has an active route. With no selected route, its direct rider
+review defaults to Road. The loop confirms the explicit diagnostic overrides.
 Review captures 0–4 are side, rear oblique, front oblique, bib and cockpit
 at 45 degrees. Captures 5–7 repeat the bib at 135, 225 and 315 degrees.
 Exit codes 1–4 indicate fallback model, write failure, pause drift or motion
@@ -40,8 +47,10 @@ in the repository under their existing terms (THIRD_PARTY_NOTICES.txt and
 tools/modeling). This patch contains no imported models or textures.
 The original procedural additions are the bind-space jersey pattern, seat
 arc and weight adjustment, frame, fork, bars, tyres and chain runs.
-The default importer, bike selection, trainer, simulation and camera logic
-remain in use. Pilot selection is process-wide, including AI riders.
+The default importer, bike profile, trainer, simulation and camera logic
+remain in use. Production RideWorldView selects presentation from route
+discipline for the local rider, AI riders, pacers, ghosts and remote riders.
+The process-wide override is optional and diagnostic only.
 
 Both variants hide RoadBikeStatic because it combines the fixed fork with
 small drivetrain parts. The pilot approximates the chain and omits some

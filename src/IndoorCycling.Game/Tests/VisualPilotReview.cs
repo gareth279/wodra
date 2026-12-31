@@ -3,12 +3,17 @@ public partial class VisualPilotReview : Node3D
 {
     public override async void _Ready()
     {
+        var style = CyclistVisualStylePolicy.ForRoute(RouteDiscipline.Road);
+        var mode = style switch
+        {
+            CyclistVisualStyle.MountainBike => "mtb",
+            CyclistVisualStyle.Legacy => "legacy",
+            _ => "road"
+        };
         var rider = new CyclistVisual();
         AddChild(rider);
-        rider.Build();
+        rider.Build(visualStyle: style);
         if (!rider.UsesImportedModel) { GetTree().Quit(1); return; }
-        var mode = OS.GetEnvironment("WODRA_VISUAL_PILOT");
-        if (mode is not ("road" or "mtb")) mode = "baseline";
         var folder = OS.GetEnvironment("WODRA_REVIEW_DIR");
         if (string.IsNullOrEmpty(folder)) folder = OS.GetUserDataDir();
         System.IO.Directory.CreateDirectory(folder);
@@ -119,7 +124,7 @@ public partial class VisualPilotReview : Node3D
         var steer = rider.FindChild("Steerer",true,false) as Node3D;
         float maxError = 0;
         var initial = front.Position;
-        bool attached = mode == "baseline" || (front.GetParent() == steer &&
+        bool attached = mode == "legacy" || (front.GetParent() == steer &&
             rider.FindChild("ForkKit",true,false).GetParent() == steer &&
             (mode != "road" || rider.FindChild("RoadBikeCockpit",true,false).GetParent() == steer));
         for (int i = 1; i <= 72; i++)
@@ -139,7 +144,7 @@ public partial class VisualPilotReview : Node3D
         var yaw = (rider.GlobalBasis.Inverse() * front.GlobalBasis).X.Z;
         GD.Print($"Pilot {mode} steering axis Z={yaw} nodes={rider.ApproximateNodeCount}");
         bool turned = Mathf.Abs(yaw) > .001f;
-        bool ok = attached && maxError < .04f && turned == (mode != "baseline") && Mathf.Abs(yaw) <= .046f &&
+        bool ok = attached && maxError < .04f && turned == (mode != "legacy") && Mathf.Abs(yaw) <= .046f &&
             wheel != rider.WheelAngleRadians && crank != rider.CrankAngleRadians;
         ok &= VisualPilotContacts.Check(rider,rig,steer,mode);
         GetTree().Quit(ok ? 0 : 4);

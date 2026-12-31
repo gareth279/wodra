@@ -17,6 +17,7 @@ public partial class RiderTrafficRideScreenReviewTest : Node
     {
         try
         {
+            System.Environment.SetEnvironmentVariable("WODRA_VISUAL_PILOT", null);
             DisplayServer.WindowSetSize(new Vector2I(1280, 720));
             var output = Path.Combine(ProjectSettings.GlobalizePath("res://../.."),
                 "artifacts", "alpha52-rider-traffic-review");
@@ -47,6 +48,9 @@ public partial class RiderTrafficRideScreenReviewTest : Node
             await Settle(8);
             GD.Print("[RiderTrafficRideScreenReview] initial route settle complete");
             if (world.RouteGeometry is null) throw new InvalidOperationException("Production RideScreen route did not load.");
+            if (world.PlayerRider.VisualStyle != CyclistVisualStyle.Road || !world.PlayerRider.UsesEnhancedPresentation)
+                throw new InvalidOperationException($"Normal road RideScreen did not select the enhanced road rider with WODRA_VISUAL_PILOT unset: style={world.PlayerRider.VisualStyle}, enhanced={world.PlayerRider.UsesEnhancedPresentation}, imported={world.PlayerRider.UsesImportedModel}.");
+            GD.Print($"[RiderTrafficRideScreenReview] player presentation={world.PlayerRider.VisualStyle}, enhanced={world.PlayerRider.UsesEnhancedPresentation}, imported={world.PlayerRider.UsesImportedModel}");
 
             session.JumpToRouteDistance("720");
             session.ConfirmDebugDistanceJump();

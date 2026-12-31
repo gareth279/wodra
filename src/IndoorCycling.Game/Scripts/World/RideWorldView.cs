@@ -73,6 +73,7 @@ public partial class RideWorldView : Node3D
     [Export] public int AiRiderRandomSeed { get; set; } = AiRiderPopulation.DefaultSeed;
     private RideSessionNode _session = default!;
     private RouteDefinition? _loadedRoute;
+    private CyclistVisualStyle _activeRiderVisualStyle = CyclistVisualStyle.Road;
     private VisualRoute? _geometry;
     private Node3D? _routeRoot;
     private CyclistVisual _rider = default!;
@@ -260,6 +261,35 @@ public partial class RideWorldView : Node3D
     public VisualRoute? RouteGeometry => _geometry;
     public ChaseCamera InspectionCamera => _camera;
     public CyclistVisual PlayerRider => _rider;
+
+    private void ConfigurePlayerRider(RouteDefinition route)
+    {
+        _activeRiderVisualStyle = CyclistVisualStylePolicy.ForRoute(route.Discipline);
+        if (!_rider.IsBuilt)
+        {
+            _rider.Build(visualStyle: _activeRiderVisualStyle);
+            _rider.SetCustomization(GameBootstrap.RiderProfile.JerseyColor, GameBootstrap.RiderProfile.HelmetColor);
+            return;
+        }
+        if (_rider.VisualStyle == _activeRiderVisualStyle) return;
+
+        var previous = _rider;
+        var parent = previous.GetParent() ?? this;
+        var childIndex = previous.GetIndex();
+        var replacement = new CyclistVisual
+        {
+            Name = previous.Name,
+            Transform = previous.Transform,
+            Visible = previous.Visible
+        };
+        replacement.Build(visualStyle: _activeRiderVisualStyle);
+        replacement.SetCustomization(GameBootstrap.RiderProfile.JerseyColor, GameBootstrap.RiderProfile.HelmetColor);
+        parent.RemoveChild(previous);
+        parent.AddChild(replacement);
+        parent.MoveChild(replacement, childIndex);
+        previous.QueueFree();
+        _rider = replacement;
+    }
 
     public string CycleCameraInspectionView()
     {
@@ -673,7 +703,7 @@ public partial class RideWorldView : Node3D
             {
                 if (riderState.RiderId != "ghost") continue;
                 visual = new CyclistVisual { Name = "GhostCyclist" };
-                visual.Build(5);
+                visual.Build(5, _activeRiderVisualStyle);
                 (_aiVisualRoot ?? this).AddChild(visual);
                 _riderVisuals["ghost"] = visual;
             }
@@ -869,7 +899,7 @@ public partial class RideWorldView : Node3D
             if (!_remoteVisuals.TryGetValue(remote.RiderId, out var visual))
             {
                 visual = new CyclistVisual { Name = "RemoteCyclist_" + remote.RiderId };
-                visual.Build(StringComparer.Ordinal.GetHashCode(remote.RiderId) & int.MaxValue);
+                visual.Build(StringComparer.Ordinal.GetHashCode(remote.RiderId) & int.MaxValue, _activeRiderVisualStyle);
                 visual.Visible = false;
                 var name = new Label3D
                 {
@@ -1309,6 +1339,7 @@ public partial class RideWorldView : Node3D
 
     private void LoadRoute(RouteDefinition route)
     {
+        ConfigurePlayerRider(route);
         ResetWorldPresentation();
         _automaticTrailCompletionRequested = false;
         _steering.Reset(route.ResolvedDefaultLateralOffsetMeters);
@@ -1349,7 +1380,7 @@ public partial class RideWorldView : Node3D
         {
             var controller = _aiPopulation.Controllers[i];
             var aiVisual = new CyclistVisual { Name = $"AiCyclist{i + 1:D2}_{controller.Profile.DisplayName}" };
-            aiVisual.Build(i + 1);
+            aiVisual.Build(i + 1, _activeRiderVisualStyle);
             _aiVisualRoot.AddChild(aiVisual);
             _riderVisuals[controller.RiderId] = aiVisual;
         }
@@ -1814,7 +1845,7 @@ public partial class RideWorldView : Node3D
         {
             var controller = new PacerRiderController(preset);
             var visual = new CyclistVisual { Name = $"OfflinePacer_{preset.Id}" };
-            visual.Build(4 + _pacers.Count);
+            visual.Build(4 + _pacers.Count, _activeRiderVisualStyle);
             var material = new StandardMaterial3D
             {
                 AlbedoTexture = GD.Load<Texture2D>(PacerEffortPreset.CatTexturePath(preset.Id)),

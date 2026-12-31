@@ -220,6 +220,6 @@ internal static class VisualPilotContacts
         GD.Print($"Pilot {mode} worst hand gap={peak*1000:F2}mm, sole clearance={low*1000:F2}..{high*1000:F2}mm");
         return peak < .012f && low > -.012f && high < .012f &&
             (mode != "mtb" || CheckTrailShell(rider,rig)) &&
-            (mode == "baseline" || CheckHelmet(rider,rig));
+            (mode == "legacy" || CheckHelmet(rider,rig));
     }
 }
