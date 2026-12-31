@@ -45,6 +45,8 @@ The two provided Alpha.101 diagnostic ZIPs (`wodra-diagnostics-20261231-140945-a
 
 `RideFramePacingRecorder` is only active for debug RideSession captures. It stores fixed-bucket histograms for percentile estimates and up to 256 long-frame records with route position, wall delta and contemporaneous stage/renderer/counter snapshots. The diagnostic export includes the summary as `frame-pacing.json`, and explicitly distinguishes absent capture data from measured zero values. No per-frame log is emitted. A test verifies that delayed Godot process/physics monitor snapshots and render samples do not themselves trigger long-frame records. Godot documents built-in monitors as potentially lagging by up to a second; FPS also updates once per second ([Godot 4.8 Performance API](https://docs.godotengine.org/en/4.8/classes/class_performance.html)).
 
+The current per-frame scene timings cover scenery update, ambient build/update, and rider presentation. Terrain and vegetation chunk visibility/counts and pipeline compilation counters are sampled, but terrain chunk construction and render-thread uploads do not yet have event-level timers. Those costs cannot be correlated to a particular long frame from this checkpoint.
+
 The recorder and the existing review sampler both query some counters. On the UHD run, the measured sampling-overhead tail reached 11.2 ms, which is not negligible. This checkpoint adds diagnostic visibility, not a claim of zero overhead. Treat single-frame attribution and UHD tail counts as provisional until a low-overhead external presentation capture is available.
 
 ## Validation
