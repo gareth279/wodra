@@ -1,6 +1,6 @@
 {
   "id": "pine-hill-test",
-  "name": "Pine Hill Test",
+  "name": "Pine Hill, Dunedin",
   "routeType": "loop",
   "difficulty": "Unrated",
   "routeDataVersion": 2,
@@ -3738,7 +3738,7 @@
   },
   "totalAscentMeters": 27.17878839195285,
   "sourceAttribution": "© OpenStreetMap contributors; ODbL 1.0. Elevation: New Zealand Contour-Interpolated 8m DEM; Geographx, Toitū Te Whenua Land Information New Zealand; CC-BY-4.0.",
-  "description": "A short experimental route reconstructed from GPS and driving footage to test Wodra's real-world route creation workflow.",
+  "description": "A closed road loop on Pine Hill in Dunedin, reconstructed from GPS and driving footage with a mapped centreline and generated elevation profile.",
   "renderRouteReferenceMarkings": false,
   "loop": true,
   "pineHillLoopTransform": {

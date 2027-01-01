@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -474,7 +475,8 @@ public partial class DeviceConnectionAutomationReviewTest : Node
 		// Exercise the production FileSelected callback directly. The separate
 		// pre-ride layout test covers opening/dismissing the dialog.
 		fileDialog.EmitSignal(FileDialog.SignalName.FileSelected, Path.Combine(Path.GetTempPath(), "device-transition.fit"));
-		await WaitUntil(() => rideSession.IsRideActive && GameBootstrap.Mode == GameBootstrap.SessionMode.FitReplay);
+		await WaitUntil(() => rideSession.IsRideActive && GameBootstrap.Mode == GameBootstrap.SessionMode.FitReplay,
+			TimeSpan.FromMinutes(3));
 		if (RideSessionNode.CanApplyUpdate)
 			throw new InvalidOperationException("An unfinished FIT replay was not protected from update installation.");
 		rideSession.ToggleRidePause();
@@ -607,10 +609,13 @@ public partial class DeviceConnectionAutomationReviewTest : Node
 		for (var i = 0; i < frames; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 	}
 
-	private async Task WaitUntil(Func<bool> condition)
+	private async Task WaitUntil(Func<bool> condition, TimeSpan? timeout = null)
 	{
-		for (var i = 0; i < 180 && !condition(); i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-		if (!condition()) throw new TimeoutException("Timed out waiting for the production device connection flow.");
+		var startedAt = Stopwatch.GetTimestamp();
+		var allowed = timeout ?? TimeSpan.FromSeconds(3);
+		while (!condition() && Stopwatch.GetElapsedTime(startedAt) < allowed)
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		if (!condition()) throw new TimeoutException($"Timed out waiting for the production device connection flow after {allowed}.");
 	}
 
 	private sealed class FakeTrainer : WindowsBleTrainerClient

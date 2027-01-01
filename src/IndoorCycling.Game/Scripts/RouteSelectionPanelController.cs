@@ -9,6 +9,7 @@ using IndoorCycling.Core.Models;
 public partial class RouteSelectionPanelController : Control
 {
 	private RideSessionNode? _session;
+	private RouteLoadingScreenController? _loading;
 	private WorkoutSelectionPanelController? _workoutSelection;
 	private Control? _hud, _device, _start;
 	private PanelContainer? _panel;
@@ -34,12 +35,15 @@ public partial class RouteSelectionPanelController : Control
 	private readonly Dictionary<string, Button> _routeButtons = new(StringComparer.Ordinal);
 	private bool _returnToRouteAfterOptions;
 	private bool _returnToHomeOnBack;
+	private bool _startRequestPending;
 	public string SelectedRouteId => _selectedId;
 
 	public override void _Ready()
 	{
 		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
 		_session = GetNodeOrNull<RideSessionNode>("../RideSessionNode");
+		_loading = GetNodeOrNull<RouteLoadingScreenController>("../RouteLoadingScreen");
+		if (_loading is not null) _loading.BackRequested += ShowRouteSelectionCore;
 		_workoutSelection = GetNodeOrNull<WorkoutSelectionPanelController>("../WorkoutSelectionPanel");
 		_hud = GetNodeOrNull<Control>("../HudController");
 		_device = GetNodeOrNull<Control>("../DeviceConnectionPanel");
@@ -264,7 +268,7 @@ public partial class RouteSelectionPanelController : Control
 			: route.RouteType == "Point-to-Point"
 				? $"Start: {route.Segments.FirstOrDefault()?.Label ?? first.SegmentLabel}\nFinish: {route.Segments.LastOrDefault()?.Label ?? "Natural endpoint"} · one-way route ends at its mapped endpoint."
 			: $"Start: {route.Segments.FirstOrDefault()?.Label ?? first.SegmentLabel}\nFinish: {route.Segments.LastOrDefault()?.Label ?? first.SegmentLabel} · {route.Segments.Count} route segments per lap";
-		if (_startButton is not null) _startButton.Disabled = false;
+		if (_startButton is not null) _startButton.Disabled = _startRequestPending;
 		if ((route.Environment is RouteEnvironment.Road or RouteEnvironment.Trail) &&
 			(_effortHistoryRouteId != route.Id || _effortHistoryProfileId != ActiveProfileId))
 			_ = RefreshRouteEffortChoicesAsync(route);
@@ -309,18 +313,64 @@ public partial class RouteSelectionPanelController : Control
 
 	private async void StartSelectedRoute()
 	{
-		if (_session is null || RouteCatalog.GetById(_selectedId) is not { } route) return;
-		if ((route.Environment is RouteEnvironment.Road or RouteEnvironment.Trail) && _routeGhostPicker?.Selected is 1 or 2)
-			await PrepareSelectedRouteGhostAsync(route, _routeGhostPicker.Selected == 1 ? _bestRouteEffort : _previousRouteEffort);
-		else _session.ClearPendingGhost();
-		Hide(); _hud?.Show();
-		RideActivityMode? mode = null;
-		if (route.SupportedModes.Count > 0)
+		if (_startRequestPending || _session is null || RouteCatalog.GetById(_selectedId) is not { } route) return;
+		_startRequestPending = true;
+		if (_startButton is not null) _startButton.Disabled = true;
+		var clickedAt = DateTimeOffset.UtcNow;
+		GameLogger.Log("ride_start_clicked", new { routeId = route.Id, routeName = route.Name, clickedAtUtc = clickedAt });
+		try
 		{
-			var index = Math.Clamp((int)(_activityModePicker?.Selected ?? 0), 0, route.SupportedModes.Count - 1);
-			mode = route.SupportedModes[index];
+			if (_loading is not null)
+			{
+				_loading.Begin(route);
+				Hide();
+				_hud?.Hide();
+				await _loading.WaitUntilPresentedAsync();
+			}
+			if ((route.Environment is RouteEnvironment.Road or RouteEnvironment.Trail) && _routeGhostPicker?.Selected is 1 or 2)
+			{
+				_loading?.SetStage("Preparing the selected ride comparison");
+				await PrepareSelectedRouteGhostAsync(route, _routeGhostPicker.Selected == 1 ? _bestRouteEffort : _previousRouteEffort);
+			}
+			else _session.ClearPendingGhost();
+			if (_loading?.CancellationRequested == true)
+			{
+				_loading.Dismiss();
+				ShowRouteSelectionCore();
+				return;
+			}
+			RideActivityMode? mode = null;
+			if (route.SupportedModes.Count > 0)
+			{
+				var index = Math.Clamp((int)(_activityModePicker?.Selected ?? 0), 0, route.SupportedModes.Count - 1);
+				mode = route.SupportedModes[index];
+			}
+			if (await _session.StartTrainerSessionAsync(route, mode)) return;
+			if (_session.LastStartWasCancelled)
+			{
+				_loading?.Dismiss();
+				ShowRouteSelectionCore();
+				return;
+			}
+			if (_session.LastStartFailureWasWorldLoad) return;
+			_loading?.Dismiss();
+			(_device as DeviceConnectionPanelController)?.ShowTrainerConnectionScreen();
 		}
-		if (!await _session.StartTrainerSessionAsync(route, mode)) { _hud?.Hide(); (_device as DeviceConnectionPanelController)?.ShowTrainerConnectionScreen(); }
+		catch (Exception ex)
+		{
+			_session.ClearPendingGhost();
+			GameLogger.Log("ride_start_request_failed", new { routeId = route.Id, message = ex.Message });
+			if (_loading is not null && _loading.IsLoading) _loading.Fail(ex.Message);
+			else
+			{
+				(_device as DeviceConnectionPanelController)?.ShowTrainerConnectionScreen();
+			}
+		}
+		finally
+		{
+			_startRequestPending = false;
+			if (_startButton is not null && IsVisibleInTree()) _startButton.Disabled = false;
+		}
 	}
 
 	private async Task PrepareSelectedRouteGhostAsync(RouteDefinition route, RouteEffortRecord? effort)

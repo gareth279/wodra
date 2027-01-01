@@ -19,6 +19,7 @@ public partial class WorkoutSelectionPanelController : Control
     private SpinBox? _ftp;
     private CheckButton? _erg;
     private Button? _startButton;
+	private bool _startPending;
     private FileDialog? _fileDialog;
     private readonly System.Collections.Generic.List<WorkoutDefinition> _workouts = WorkoutCatalog.BuiltIns.ToList();
     private int _selectedIndex;
@@ -129,7 +130,7 @@ public partial class WorkoutSelectionPanelController : Control
             ? $"ERG available · {capabilities.Message}" : capabilities.CanControlPower
                 ? "Targets only · trainer resistance remains at its current setting."
                 : $"Targets only · trainer resistance remains at its current setting. {capabilities.Message}");
-        _startButton!.Disabled = validationError is not null;
+        _startButton!.Disabled = _startPending || validationError is not null;
     }
 
     private bool HasFtpConfigured() => GameBootstrap.Settings.ActiveProfileId is { } id && GameBootstrap.Settings.WorkoutFtpWattsByProfile.ContainsKey(id);
@@ -145,14 +146,36 @@ public partial class WorkoutSelectionPanelController : Control
 
     private async void StartSelectedWorkout()
     {
-        if (_session is null) return;
+		if (_startPending || _session is null) return;
         var needsFtp = Selected.Steps.Any(step => step.StartTarget.Unit == WorkoutTargetUnit.FtpPercent || step.EndTarget?.Unit == WorkoutTargetUnit.FtpPercent);
         if (needsFtp && _ftp?.Value is >= 50 and <= 1000) SaveFtp(_ftp.Value);
         var ftp = GameBootstrap.Settings.ActiveProfileId is { } id && GameBootstrap.Settings.WorkoutFtpWattsByProfile.TryGetValue(id, out var saved) ? saved : (int?)null;
         if (needsFtp && ftp is null) { _status!.Text = "Enter an FTP to start this workout."; return; }
-        Hide(); GetNodeOrNull<HudController>("../HudController")?.Show();
-        var success = await _session.StartWorkoutSessionAsync(Selected, ftp, _erg?.ButtonPressed == true);
-        if (!success) { GetNodeOrNull<HudController>("../HudController")?.Hide(); Show(); _status!.Text = "Trainer is not ready. Connect a trainer, or choose the dummy trainer from the start screen."; }
+		_startPending = true;
+		if (_startButton is not null) _startButton.Disabled = true;
+		var loading = GetNodeOrNull<RouteLoadingScreenController>("../RouteLoadingScreen");
+		Hide(); GetNodeOrNull<HudController>("../HudController")?.Hide();
+		try
+		{
+			var success = await _session.StartWorkoutSessionAsync(Selected, ftp, _erg?.ButtonPressed == true);
+			if (success || _session.LastStartFailureWasWorldLoad) return;
+			loading?.Dismiss();
+			GetNodeOrNull<HudController>("../HudController")?.Hide();
+			Show();
+			_status!.Text = _session.LastStartWasCancelled
+				? "Route loading was cancelled. You can start this workout again."
+				: "Trainer is not ready. Connect a trainer, or choose the dummy trainer from the start screen.";
+		}
+		catch (Exception ex)
+		{
+			loading?.Fail(ex.Message);
+			GameLogger.Log("workout_start_failed", new { workoutId = Selected.Id, message = ex.Message });
+		}
+		finally
+		{
+			_startPending = false;
+			if (_startButton is not null && IsVisibleInTree()) _startButton.Disabled = false;
+		}
     }
 
     private void ImportZwo(string path)

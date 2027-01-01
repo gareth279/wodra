@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 
 /// <summary>Offline LINZ terrain chunks, culled by physical distance from the rider.</summary>
@@ -33,8 +34,25 @@ public partial class TerrainLayer : Node3D
     public bool Configure(VisualRoute route, string resourceName, string routeId,
         IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null,
         RouteDiscipline discipline = RouteDiscipline.Road)
+        => ConfigureAsync(route, resourceName, routeId, backgroundRoads, discipline).GetAwaiter().GetResult();
+
+    public async Task<bool> ConfigureAsync(VisualRoute route, string resourceName, string routeId,
+        IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null,
+        RouteDiscipline discipline = RouteDiscipline.Road,
+        Func<Task>? yieldBetweenBatches = null)
     {
-        var data = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly, resourceName, routeId);
+        var assembly = typeof(RouteCatalog).Assembly;
+        var data = yieldBetweenBatches is null
+            ? RouteTerrainDataLoader.TryLoadEmbedded(assembly, resourceName, routeId)
+            : await Task.Run(() => RouteTerrainDataLoader.TryLoadEmbedded(assembly, resourceName, routeId));
+        return await ConfigureAsync(route, data, backgroundRoads, discipline, yieldBetweenBatches);
+    }
+
+    public async Task<bool> ConfigureAsync(VisualRoute route, RouteTerrainData? data,
+        IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null,
+        RouteDiscipline discipline = RouteDiscipline.Road,
+        Func<Task>? yieldBetweenBatches = null)
+    {
         if (data is null) return false;
         var timer = Stopwatch.StartNew();
         _routeLength = route.LengthMeters;
@@ -47,7 +65,12 @@ public partial class TerrainLayer : Node3D
         var trailIntegration = discipline == RouteDiscipline.MountainBike
             ? TrailTerrainIntegrationProfile.MountainBike(TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters)
             : (TrailTerrainIntegrationProfile?)null;
-        var built = TerrainMeshGeometry.Build(data, route.Samples, backgroundRoads ?? [], trailIntegration);
+        TerrainMeshBuildResult built;
+        if (yieldBetweenBatches is null)
+            built = TerrainMeshGeometry.Build(data, route.Samples, backgroundRoads ?? [], trailIntegration);
+        else
+            built = await Task.Run(() => TerrainMeshGeometry.Build(data, route.Samples,
+                backgroundRoads ?? [], trailIntegration));
         RoadClearanceAdjustedVertices = built.AdjustedForRoadClearanceVertices;
         TerrainTriangleCount = built.TriangleCount;
         RoadRefinedCellCount = built.RoadRefinedCellCount;
@@ -62,6 +85,7 @@ public partial class TerrainLayer : Node3D
             Roughness = 1,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled
         };
+        var processedIndices = 0;
         foreach (var chunk in built.Chunks)
         {
             if (chunk.Indices.Length == 0) continue;
@@ -69,6 +93,8 @@ public partial class TerrainLayer : Node3D
             surface.Begin(Mesh.PrimitiveType.Triangles);
             foreach (var index in chunk.Indices)
             {
+                if (yieldBetweenBatches is not null && (++processedIndices & 4095) == 0)
+                    await yieldBetweenBatches();
                 // TerrainMeshGeometry accumulates normals across shared grid
                 // vertices. Keep that smooth shading instead of recomputing a
                 // flat normal per triangle, which made coarse terrain cells
@@ -91,6 +117,7 @@ public partial class TerrainLayer : Node3D
             var far = chunk.Id.StartsWith("far-", StringComparison.Ordinal);
             var center = new Vector2(chunk.Vertices.Average(v => v.X), chunk.Vertices.Average(v => v.Z));
             _chunks.Add((center, far, instance, collisionBody));
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
         }
         timer.Stop();
         BuildMilliseconds = timer.Elapsed.TotalMilliseconds;

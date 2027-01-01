@@ -17,7 +17,7 @@ public static class RouteCatalog
 	private static IReadOnlyList<RouteDefinition> LoadRoutes()
 	{
 		var routes = new List<RouteDefinition> { CreateDunedinRoute(), CreateVelodromeRoute(), CreateGravelTrailRoute(),
-			CreateSignalHillMountainBikeRoute(), CreateFictionalXcSkillsLoop() };
+			CreateSignalHillMountainBikeRoute(), CreateFictionalXcSkillsLoop(), CreatePineHillRoute() };
 		var reservedTestIds = new HashSet<string>(System.StringComparer.Ordinal)
 			{ "test-route", "flat-test-route", "climb-test-route" };
 		foreach (var packageRoot in RoutePackageFiles.PackageDirectories.Distinct(System.StringComparer.OrdinalIgnoreCase))
@@ -85,6 +85,23 @@ public static class RouteCatalog
 			RouteDataVersion = 1,
 			SupportsVerifiedCompletionAchievement = true,
 			PublishedTotalAscentMeters = 18.164954589432845
+		};
+	}
+
+	private static RouteDefinition CreatePineHillRoute()
+	{
+		var route = RouteDataLoader.LoadEmbedded(typeof(RouteCatalog).Assembly,
+			"Wodra.GameData.Routes.pine-hill-test.route-points.json",
+			"pine-hill-test", "Pine Hill, Dunedin",
+			"A 1.32 km closed road loop on Pine Hill in Dunedin. The route keeps its mapped centreline, generated elevation profile, and existing lap seam.", []);
+		return route with
+		{
+			RouteType = "Loop",
+			Difficulty = "Unrated",
+			Environment = RouteEnvironment.Road,
+			Discipline = RouteDiscipline.Road,
+			Capabilities = RouteCapabilities.LegacyRoad,
+			SupportsVerifiedCompletionAchievement = true
 		};
 	}
 

@@ -26,17 +26,16 @@ try { Assert-WodraStablePromotionVersion -StableVersion '0.1.1' -SourceAlphaTag 
 if (-not $badPromotionRejected) { throw 'Stable promotion accepted a version outside the candidate prerelease series.' }
 $alphaWorkflow = Get-Content (Join-Path $PSScriptRoot '..\.github\workflows\windows-alpha-draft.yml') -Raw
 foreach ($requiredGate in @(
-    'includeExperimentalRoutes:',
-    'default: false',
-    'INCLUDE_EXPERIMENTAL_ROUTES',
-    '$publishArgs.IncludeExperimentalRoutes = $true'
+    '$publishArgs.IncludeAlphaRoutes = $true',
+    'Stable keeps its',
+    'seven-route allowlist'
 )) {
     if ($alphaWorkflow -notmatch [regex]::Escape($requiredGate)) {
-        throw "Alpha packaging workflow is missing opt-in experimental-route policy '$requiredGate'."
+        throw "Alpha packaging workflow is missing production route-packaging policy '$requiredGate'."
     }
 }
-if ($alphaWorkflow -match 'v0\.1\.0-alpha\.(92|93|94|95)') {
-    throw 'Alpha experimental-route packaging must not depend on a hardcoded release-number list.'
+if ($alphaWorkflow -match 'includeExperimentalRoutes') {
+    throw 'Normal Alpha Pine Hill packaging must not depend on an experimental-route workflow input.'
 }
 $promotionWorkflow = Get-Content (Join-Path $PSScriptRoot '..\.github\workflows\windows-stable-promotion.yml') -Raw
 foreach ($requiredGate in @(

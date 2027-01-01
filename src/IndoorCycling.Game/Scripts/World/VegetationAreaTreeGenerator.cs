@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Godot;
 
 public sealed record VegetationTreePlacement(
@@ -25,8 +26,9 @@ public static class VegetationAreaTreeGenerator
     public static VegetationAreaTreeGenerationResult Generate(VisualRoute visualRoute,
         RouteDefinition route, IReadOnlyList<RouteVegetationAreaData> areas,
         IReadOnlyList<Vector3> occupiedTreePositions, RoadCorridorGeometry? corridor,
-        VegetationTerrainSampler terrain)
+        VegetationTerrainSampler terrain, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var generated = new List<VegetationTreePlacement>();
         if (areas.Count == 0) return new(generated, 0);
         var occupied = new List<Vector3>(occupiedTreePositions);
@@ -36,6 +38,7 @@ public static class VegetationAreaTreeGenerator
 
         foreach (var area in areas.OrderBy(item => item.NearestRouteDistanceMeters).ThenBy(item => item.OsmId))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (area.Polygon.Length < 4 || area.BaseElevationMeters is null) continue;
             var plan = VegetationEnvironmentClassifier.Plan(area, route);
             if (plan.ClusterCount == 0) continue;
@@ -46,6 +49,7 @@ public static class VegetationAreaTreeGenerator
 
             for (var attempt = 0; attempt < centerAttempts && clustersBuilt < plan.ClusterCount; attempt++)
             {
+                if ((attempt & 31) == 0) cancellationToken.ThrowIfCancellationRequested();
                 if (!TrySampleInside(area.Polygon, random, out var centerLongitude, out var centerLatitude)) continue;
                 var centerWorld = ToGodot(visualRoute.GetPositionForCoordinate(centerLatitude, centerLongitude,
                     area.BaseElevationMeters ?? originElevation));

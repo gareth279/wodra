@@ -12,8 +12,22 @@
           Link="Routes/dunedin-signal-hill-climbing-loop/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../routes/generated/additional/dunedin-rolling-loop.*.json"
           Link="Routes/dunedin-rolling-loop/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../routes/user-packages/pine-hill-test/*.json"
-          Link="Routes/pine-hill-test/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.route-points.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.route-points.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.buildings.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.buildings.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.landmarks.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.landmarks.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.street-furniture.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.street-furniture.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.streets.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.streets.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.terrain.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.terrain.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.vegetation.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.vegetation.json" />
+    <EmbeddedResource Include="../../src/IndoorCycling.Game/Data/Routes/pine-hill-test.observations.json"
+                      LogicalName="Wodra.GameData.Routes.pine-hill-test.observations.json" />
     <ProjectReference Include="../../src/IndoorCycling.Core/IndoorCycling.Core.csproj" />
     <ProjectReference Include="../../src/IndoorCycling.Trainer/IndoorCycling.Trainer.csproj" />
     <Compile Include="../../src/IndoorCycling.Game/Scripts/Routes/*.cs" Link="Routes/%(Filename)%(Extension)" />

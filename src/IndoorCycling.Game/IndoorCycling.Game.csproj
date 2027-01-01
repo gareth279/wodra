@@ -39,6 +39,14 @@
     <EmbeddedResource Include="Data\Routes\dunedin-one-way-oval-gardens.street-furniture.json" LogicalName="Wodra.GameData.Routes.dunedin-one-way-oval-gardens.street-furniture.json" />
     <EmbeddedResource Include="Data\Routes\dunedin-one-way-oval-gardens.terrain.json" LogicalName="Wodra.GameData.Routes.dunedin-one-way-oval-gardens.terrain.json" />
     <EmbeddedResource Include="Data\Routes\dunedin-one-way-oval-gardens.streets.json" LogicalName="Wodra.GameData.Routes.dunedin-one-way-oval-gardens.streets.json" Condition="Exists('Data\Routes\dunedin-one-way-oval-gardens.streets.json')" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.route-points.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.route-points.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.buildings.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.buildings.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.landmarks.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.landmarks.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.street-furniture.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.street-furniture.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.streets.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.streets.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.terrain.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.terrain.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.vegetation.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.vegetation.json" />
+    <EmbeddedResource Include="Data\Routes\pine-hill-test.observations.json" LogicalName="Wodra.GameData.Routes.pine-hill-test.observations.json" />
     <ProjectReference Include="..\IndoorCycling.Core\IndoorCycling.Core.csproj" />
     <ProjectReference Include="..\IndoorCycling.Trainer\IndoorCycling.Trainer.csproj" />    
     <ProjectReference Include="..\IndoorCycling.Trainer.Windows\IndoorCycling.Trainer.Windows.csproj" />

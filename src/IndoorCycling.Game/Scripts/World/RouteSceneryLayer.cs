@@ -1,15 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
+using NVector2 = System.Numerics.Vector2;
+using NVector3 = System.Numerics.Vector3;
 
 /// <summary>Production RideScreen scenery for validated route integrations. All instances are decorative children of the loaded route.</summary>
 public sealed class RouteSceneryLayer
 {
     private enum SceneryProfile { Road, GravelTrail, MountainBike }
     private enum GroundSurfaceProfile { Default, Asphalt, Trail }
-    private sealed record LandCoverMask(VegetationCoverType Cover, Vector2[] Ring, Vector2 Min, Vector2 Max,
+    private sealed record LandCoverMask(VegetationCoverType Cover, NVector2[] Ring, NVector2 Min, NVector2 Max,
         double AreaSquareMeters, long OsmId, float EdgeFeatherMeters);
+    private sealed record LandscapeBiomeMapRequest(int Resolution, float MinX, float MaxX, float MinZ, float MaxZ,
+        IReadOnlyList<LandCoverMask> Masks, bool UseWoodlandDefault, bool UseDrylandDefault,
+        ulong DefaultSeed, string BiomeProfile, SceneryProfile Profile,
+        BackgroundStreetGeometry.RouteSegmentSpatialIndex RouteIndex, float RideableHalfWidth,
+        string RouteId, double SectionStart, double SectionEnd);
+    private sealed record LandscapeBiomeMapPixels(byte[] Data, int ForestPixels, int DrylandPixels,
+        int ProceduralWoodlandPixels, int DrylandLowMaskPixels, int DrylandMidMaskPixels,
+        int DrylandHighMaskPixels);
     private readonly record struct LandCoverSample(VegetationCoverType Cover,
         float WoodlandInfluence, float DrylandInfluence);
 
@@ -39,6 +51,8 @@ public sealed class RouteSceneryLayer
     private readonly BackgroundStreetGeometry.RouteSegmentSpatialIndex _index;
     private readonly Node3D _root;
     private readonly RouteVegetationData? _vegetationData;
+    private readonly RouteBackgroundStreetData? _backgroundStreetData;
+    private readonly IReadOnlyList<RouteBuildingData>? _buildingData;
     private readonly RoadCorridorGeometry? _rideableCorridor;
     private readonly bool _useLandscapeField;
     private readonly string _biomeProfile;
@@ -59,10 +73,13 @@ public sealed class RouteSceneryLayer
     private readonly List<MultiMeshInstance3D> _distantBatches = [];
     private ImageTexture? _landscapeBiomeMap;
     private Vector4 _landscapeBiomeBounds;
+    private bool _sceneApplyCompleted;
 
     public RouteSceneryLayer(RideWorldView world, RouteDefinition route, string quality,
         double? sectionStartMeters = null, double? sectionEndMeters = null, RouteVegetationData? vegetationData = null,
-        bool useLandscapeField = false, string? biomeProfile = null)
+        bool useLandscapeField = false, string? biomeProfile = null,
+        RouteBackgroundStreetData? backgroundStreetData = null,
+        IReadOnlyList<RouteBuildingData>? buildingData = null)
     {
         _profile = (route.Environment, route.Discipline) switch
         {
@@ -76,6 +93,8 @@ public sealed class RouteSceneryLayer
         _world = world;
         _route = world.RouteGeometry!;
         _vegetationData = vegetationData;
+        _backgroundStreetData = backgroundStreetData;
+        _buildingData = buildingData;
         _useLandscapeField = useLandscapeField;
         _biomeProfile = biomeProfile?.Trim().ToLowerInvariant() ?? "";
         _rideableCorridor = VegetationEnvironmentClassifier.CreateRideableCorridor(_route, route);
@@ -173,7 +192,7 @@ public sealed class RouteSceneryLayer
                     : DirectionalLight3D.ShadowMode.Orthogonal;
             sun.DirectionalShadowMaxDistance = _shadowDistance;
         }
-        if (_root.IsInsideTree()) ApplySharedSurfaceMaterials(_root, _quality, _routeDefinition,
+        if (_sceneApplyCompleted && _root.IsInsideTree()) ApplySharedSurfaceMaterials(_root, _quality, _routeDefinition,
             _landscapeBiomeMap, _landscapeBiomeBounds);
     }
 
@@ -267,8 +286,24 @@ public sealed class RouteSceneryLayer
         return material;
     }
 
-    public void Apply()
+    public void Apply() => ApplyAsync().GetAwaiter().GetResult();
+
+    /// <summary>Builds expensive data-only landscape fields away from the main thread, then applies Godot resources on it.</summary>
+    public async Task ApplyAsync(Func<Task>? yieldBetweenBatches = null,
+        CancellationToken cancellationToken = default)
     {
+        if (_useLandscapeField)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (yieldBetweenBatches is null)
+                _landscapeBiomeMap = BuildLandscapeBiomeMap(out _landscapeBiomeBounds);
+            else
+            {
+                var builtMap = await BuildLandscapeBiomeMapAsync(cancellationToken);
+                _landscapeBiomeMap = builtMap.Texture;
+                _landscapeBiomeBounds = builtMap.Bounds;
+            }
+        }
         if (_useLandscapeField)
             WodraWorldStyle.ApplyEnvironmentalProfile(_world, _biomeProfile);
         // ApplyEnvironmentalProfile defines the common sun and shadow shape;
@@ -276,10 +311,12 @@ public sealed class RouteSceneryLayer
         // near-tree shadows cannot expand to the global fallback range.
         if (_useLandscapeField && _world.GetNodeOrNull<DirectionalLight3D>("Sun") is { } pilotSun)
             pilotSun.DirectionalShadowMaxDistance = _shadowDistance;
-        _terrainSampler = _root.GetNodeOrNull<VegetationLayer>("RouteVegetation")?.TerrainSampler
-            ?? new VegetationTerrainSampler(_root);
-        if (_useLandscapeField)
-            _landscapeBiomeMap = BuildLandscapeBiomeMap(out _landscapeBiomeBounds);
+        _terrainSampler = _root.GetNodeOrNull<VegetationLayer>("RouteVegetation")?.TerrainSampler;
+        if (_terrainSampler is null)
+        {
+            _terrainSampler = new VegetationTerrainSampler(_root, initialize: false);
+            await _terrainSampler.InitializeAsync(yieldBetweenBatches, cancellationToken);
+        }
         ApplySharedSurfaceMaterials(_root, _quality, _routeDefinition,
             _landscapeBiomeMap, _landscapeBiomeBounds);
         var asphalt = Ground("asphalt_04", 4f, "727982", .87f);
@@ -288,8 +325,10 @@ public sealed class RouteSceneryLayer
         var concrete = Ground("asphalt_04", 1.8f, "e8e6d9", .38f);
         var windowGlass = new ShaderMaterial { Shader = GD.Load<Shader>(Assets + "joinery.gdshader") };
         windowGlass.SetShaderParameter("part", 2);
+        var processedMeshes = 0;
         foreach (var item in _root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var parent = item.GetParent();
             if (parent is TerrainLayer)
                 item.MaterialOverride = TerrainGround(_quality, _routeDefinition,
@@ -312,12 +351,14 @@ public sealed class RouteSceneryLayer
             }
             else if (parent is BuildingLayer)
                 DressBuilding(item, windowGlass);
+            if (yieldBetweenBatches is not null && (++processedMeshes & 31) == 0)
+                await yieldBetweenBatches();
         }
         if (_profile is SceneryProfile.GravelTrail or SceneryProfile.MountainBike)
         {
             if (_useLandscapeField)
             {
-                PlantLandscapeField();
+                await PlantLandscapeFieldAsync(yieldBetweenBatches, cancellationToken);
                 _root.GetNodeOrNull<VegetationLayer>("RouteVegetation")?
                     .UseLandscapeFieldForPilotSection(_start, _end);
             }
@@ -325,15 +366,27 @@ public sealed class RouteSceneryLayer
         }
         else
         {
-            var streets = RouteBackgroundStreetDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly,
-                $"Wodra.GameData.Routes.{_routeId}.streets.json", _routeId);
+            var streets = _backgroundStreetData;
+            if (streets is null && yieldBetweenBatches is not null)
+                streets = await Task.Run(() => RouteBackgroundStreetDataLoader.TryLoadEmbedded(
+                    typeof(RouteCatalog).Assembly, $"Wodra.GameData.Routes.{_routeId}.streets.json", _routeId),
+                    cancellationToken);
+            else if (streets is null)
+                streets = RouteBackgroundStreetDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly,
+                    $"Wodra.GameData.Routes.{_routeId}.streets.json", _routeId);
             var corridor = new RoadCorridorGeometry(_route, ProceduralRoad.WidthMeters, 3, .5f);
             if (streets is not null)
                 corridor.AddBackgroundRoads(BackgroundStreetGeometry.BuildTerrainCorridors(_route, streets, _index));
-            DressGardenFeatures(verge, corridor);
+            await DressGardenFeaturesAsync(verge, corridor, yieldBetweenBatches, cancellationToken);
+            var buildings = _buildingData;
             var buildingResource = $"Wodra.GameData.Routes.{_routeId}.buildings.json";
-            if (RoutePackageFiles.Exists(typeof(RouteCatalog).Assembly, buildingResource, _routeId))
-                PlantStreetFrontages(corridor);
+            if (buildings is null && RoutePackageFiles.Exists(typeof(RouteCatalog).Assembly, buildingResource, _routeId))
+                buildings = yieldBetweenBatches is null
+                    ? RouteBuildingDataLoader.LoadEmbedded(typeof(RouteCatalog).Assembly, buildingResource, _routeId)
+                    : await Task.Run(() => RouteBuildingDataLoader.LoadEmbedded(
+                        typeof(RouteCatalog).Assembly, buildingResource, _routeId), cancellationToken);
+            if (buildings is { Count: > 0 })
+                await PlantStreetFrontagesAsync(corridor, buildings, yieldBetweenBatches, cancellationToken);
         }
         var sceneryBatchesBeforeApply = _root.GetChildren().OfType<MultiMeshInstance3D>()
             .Count(item => item.Name.ToString().StartsWith("Scenery_", StringComparison.Ordinal));
@@ -350,6 +403,7 @@ public sealed class RouteSceneryLayer
             $"existingSceneryBatches={sceneryBatchesBeforeApply}");
         foreach (var ((kind, chunk), transforms) in _instances)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // Visibility ranges are evaluated at the MultiMesh origin, so a
             // route-chainage bucket makes plants hundreds of metres across a
             // hillside share one incorrect LOD. Pilot field batches use world
@@ -438,6 +492,8 @@ public sealed class RouteSceneryLayer
                         treeBatch.SetInstanceColor(instance, WodraWorldStyle.CompatibilityVertexColor(
                             TreeInstanceColor(nearTreeKind, orderedTransforms[index].seed)));
                         instance++;
+                        if (yieldBetweenBatches is not null && (instance & 255) == 0)
+                            await yieldBetweenBatches();
                     }
                     treeBatch.CustomAabb = CalculateInstanceBounds(nearMesh, variantTransforms);
                     var near = new MultiMeshInstance3D
@@ -560,6 +616,8 @@ public sealed class RouteSceneryLayer
                     mediumBatch.SetInstanceColor(i, WodraWorldStyle.CompatibilityVertexColor(
                         FoliageInstanceColor(kind,
                             VegetationAreaTreeGenerator.StableSeed(_routeId, kind, chunk * 100_000L + i, "route-scenery"))));
+                    if (yieldBetweenBatches is not null && (i & 255) == 255)
+                        await yieldBetweenBatches();
                 }
                 mediumBatch.CustomAabb = CalculateInstanceBounds(mediumMesh, localTransforms);
                 var medium = new MultiMeshInstance3D
@@ -591,6 +649,8 @@ public sealed class RouteSceneryLayer
                     distantBatch.SetInstanceColor(i, WodraWorldStyle.CompatibilityVertexColor(
                         FoliageInstanceColor(kind,
                             VegetationAreaTreeGenerator.StableSeed(_routeId, kind, chunk * 100_000L + i, "route-scenery"))));
+                    if (yieldBetweenBatches is not null && (i & 255) == 255)
+                        await yieldBetweenBatches();
                 }
                 distantBatch.CustomAabb = CalculateInstanceBounds(distantMesh, localTransforms);
                 var distant = new MultiMeshInstance3D
@@ -605,6 +665,7 @@ public sealed class RouteSceneryLayer
                 _distantBatches.Add(distant);
             }
             GD.Print($"[RouteScenery] route={_routeId} chunk={chunk} kind={kind} instances={transforms.Count} trianglesPerMesh={mesh.GetFaces().Length / 3}");
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
         }
         if (_profile == SceneryProfile.Road)
         {
@@ -635,6 +696,7 @@ public sealed class RouteSceneryLayer
             $"instanceCount={resultingSceneryBatches.Sum(item => item.Multimesh.InstanceCount)} " +
             $"visibleInstanceCount={resultingSceneryBatches.Sum(item => item.Multimesh.VisibleInstanceCount < 0
                 ? item.Multimesh.InstanceCount : Math.Max(0, item.Multimesh.VisibleInstanceCount))}");
+        _sceneApplyCompleted = true;
     }
 
     private static ShaderMaterial Ground(string tile, float scale, string tint, float strength)
@@ -791,16 +853,19 @@ public sealed class RouteSceneryLayer
         }
     }
 
-    private void DressGardenFeatures(Material verge, RoadCorridorGeometry corridor)
+    private async Task DressGardenFeaturesAsync(Material verge, RoadCorridorGeometry corridor,
+        Func<Task>? yieldBetweenBatches, CancellationToken cancellationToken)
     {
         var layer = _root.GetNodeOrNull<RouteSceneLayer>("VideoAuthoredScene");
         if (layer is null) return;
-        var observations = RouteSceneDataLoader.Load(typeof(RouteCatalog).Assembly,
-             $"Wodra.GameData.Routes.{_routeId}.observations.json", _routeId, _route.LengthMeters);
-        var types = observations.Features.ToDictionary(f => f.Id.Replace(' ', '_').Replace('/', '_'), f => f.ObjectType);
+        var types = layer.Features.ToDictionary(f => f.Id.Replace(' ', '_').Replace('/', '_'), f => f.ObjectType);
         var paint = new Dictionary<Color, ShaderMaterial>();
+        var processedFeatures = 0;
         foreach (var feature in layer.GetChildren().OfType<Node3D>())
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (yieldBetweenBatches is not null && (++processedFeatures & 15) == 0)
+                await yieldBetweenBatches();
             var p = feature.Position;
             var nearest = _index.Nearest(new(p.X, p.Y, p.Z));
             if (nearest.DistanceMeters < _start || nearest.DistanceMeters > _end) continue;
@@ -879,16 +944,22 @@ public sealed class RouteSceneryLayer
         item.MaterialOverride = null;
     }
 
-    private void PlantStreetFrontages(RoadCorridorGeometry corridor)
+    private async Task PlantStreetFrontagesAsync(RoadCorridorGeometry corridor,
+        IReadOnlyList<RouteBuildingData> buildings, Func<Task>? yieldBetweenBatches,
+        CancellationToken cancellationToken)
     {
-        var id = _routeId;
-        var assembly = typeof(RouteCatalog).Assembly;
-        var buildings = RouteBuildingDataLoader.LoadEmbedded(assembly, $"Wodra.GameData.Routes.{id}.buildings.json", id);
         var used = new List<Vector3>();
+        var processedBuildings = 0;
         foreach (var building in buildings.OrderBy(b => b.DistanceFromRouteMeters))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (building.NearestRouteDistanceMeters < _start || building.NearestRouteDistanceMeters > _end ||
-                building.DistanceFromRouteMeters > 48 || building.Footprint.Count < 4) continue;
+                building.DistanceFromRouteMeters > 48 || building.Footprint.Count < 4)
+            {
+                if (yieldBetweenBatches is not null && (++processedBuildings & 7) == 0)
+                    await yieldBetweenBatches();
+                continue;
+            }
             var ring = building.Footprint.Select(p => ProceduralRoad.ToGodot(_route.GetPositionForCoordinate(
                 p.Latitude, p.Longitude, building.BaseElevationMeters ?? 0))).ToArray();
             var centroid = ring.Aggregate(Vector3.Zero, (sum, v) => sum + v) / ring.Length;
@@ -909,8 +980,12 @@ public sealed class RouteSceneryLayer
             used.Add(gate);
             var yaw = -Mathf.Atan2(forward.Z, forward.X);
             bool fence = building.OsmId % 3 != 0;
+            var processedOffsets = 0;
             for (float offset = -6.4f; offset < 6.5f; offset += fence ? .18f : .85f)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (yieldBetweenBatches is not null && (++processedOffsets & 31) == 0)
+                    await yieldBetweenBatches();
                 if (Math.Abs(offset) < 1.0f) continue;
                 var p = gate + forward * offset;
                 if (!Clear(corridor,p, fence ? .28f : 1.35f) || GroundPoint(p) is not { } foot) continue;
@@ -927,6 +1002,8 @@ public sealed class RouteSceneryLayer
             var garden = gate - forward * 4 + side * 2.2f;
             if (Clear(corridor,garden, 1.5f) && GroundPoint(garden) is { } soil)
                 Plant(building.OsmId % 3 == 0 ? "cabbage" : "broadleaf", soil, Range(4.5f, 7), Range(4.5f, 7.5f));
+            if (yieldBetweenBatches is not null && (++processedBuildings & 7) == 0)
+                await yieldBetweenBatches();
         }
     }
 
@@ -943,9 +1020,11 @@ public sealed class RouteSceneryLayer
     /// anchored to route-world coordinates, while low-frequency noise and mapped land-cover
     /// masks create irregular patches rather than another route-parallel ribbon.
     /// </summary>
-    private void PlantLandscapeField()
+    private async Task PlantLandscapeFieldAsync(Func<Task>? yieldBetweenBatches,
+        CancellationToken cancellationToken)
     {
         if (_terrainSampler is null) return;
+        cancellationToken.ThrowIfCancellationRequested();
         var masks = BuildLandCoverMasks();
         var section = _route.Samples.Where(sample => sample.DistanceMeters >= _start - 12
                 && sample.DistanceMeters <= _end + 12).ToArray();
@@ -1028,9 +1107,13 @@ public sealed class RouteSceneryLayer
         if (_vegetationData is not null)
         {
             var originElevation = _routeDefinition.Points?.FirstOrDefault()?.ElevationMeters ?? 0;
+            var processedMappedTrees = 0;
             foreach (var tree in _vegetationData.Trees.OrderBy(item => item.NearestRouteDistanceMeters)
                          .ThenBy(item => item.OsmId))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (yieldBetweenBatches is not null && (++processedMappedTrees & 15) == 0)
+                    await yieldBetweenBatches();
                 // Area-generated sidecar trees were created from these same OSM
                 // polygons. The bounded pilot field below samples those polygons
                 // over the surrounding terrain, so placing both sets duplicated
@@ -1089,13 +1172,20 @@ public sealed class RouteSceneryLayer
             }
         }
 
-        var fieldCandidates = GeneratePoissonFieldCandidates(minX, maxX, minZ, maxZ,
-            candidateSpacingMeters, routeSeed);
+        var fieldCandidates = yieldBetweenBatches is null
+            ? GeneratePoissonFieldCandidates(minX, maxX, minZ, maxZ, candidateSpacingMeters, routeSeed)
+            : await Task.Run(() => GeneratePoissonFieldCandidates(minX, maxX, minZ, maxZ,
+                candidateSpacingMeters, routeSeed, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         // Stable hash priority keeps cover rejection and cluster spacing
         // independent of Bridson's active-list traversal order.
         fieldCandidates.Sort(static (left, right) => left.Priority.CompareTo(right.Priority));
+        var processedCandidates = 0;
         foreach (var fieldCandidate in fieldCandidates)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (yieldBetweenBatches is not null && (++processedCandidates & 31) == 0)
+                await yieldBetweenBatches();
             var cellSeed = fieldCandidate.Seed;
             var fieldX = fieldCandidate.X;
             var fieldZ = fieldCandidate.Z;
@@ -1427,6 +1517,8 @@ public sealed class RouteSceneryLayer
                 var clusterAxisZ = MathF.Sin(clusterAxis);
                 for (var clusterIndex = 0; clusterIndex < clusterCount; clusterIndex++)
                 {
+                    if (yieldBetweenBatches is not null && (clusterIndex & 3) == 3)
+                        await yieldBetweenBatches();
                     var angle = random.NextSingle() * Mathf.Tau;
                     var distance = MathF.Sqrt(random.NextSingle()) * clusterRadius;
                     var localX = MathF.Cos(angle) * distance * clusterStretch;
@@ -1525,6 +1617,8 @@ public sealed class RouteSceneryLayer
                 var treeGroupAxisZ = MathF.Sin(treeGroupAxis);
                 for (var treeIndex = 0; treeIndex < groupCount; treeIndex++)
                 {
+                    if (yieldBetweenBatches is not null && (treeIndex & 15) == 15)
+                        await yieldBetweenBatches();
                     var angle = random.NextSingle() * Mathf.Tau;
                     // Grove members favour the interior of irregular stands.
                     // Uniform disk sampling put too many trees at each patch
@@ -1639,6 +1733,8 @@ public sealed class RouteSceneryLayer
                     : Range(random, 4.2f, 10.0f);
                 for (var outcropIndex = 0; outcropIndex < outcropCount; outcropIndex++)
                 {
+                    if (yieldBetweenBatches is not null && (outcropIndex & 3) == 3)
+                        await yieldBetweenBatches();
                     var angle = random.NextSingle() * Mathf.Tau;
                     var distance = outcropIndex == 0 ? 0f : MathF.Sqrt(random.NextSingle()) * outcropRadius;
                     var candidate = ground + new Vector3(Mathf.Cos(angle) * distance, 0,
@@ -1695,7 +1791,7 @@ public sealed class RouteSceneryLayer
             $"right50m={canopyRight50} within100m={canopyNear100}");
         foreach (var mask in masks)
         {
-            var centre = mask.Ring.Aggregate(Vector2.Zero, (sum, point) => sum + point) / mask.Ring.Length;
+            var centre = mask.Ring.Aggregate(NVector2.Zero, (sum, point) => sum + point) / mask.Ring.Length;
             var nearest = _index.Nearest(new System.Numerics.Vector3(centre.X, 0, centre.Y));
             GD.Print($"[LandscapeCover] route={_routeId} osm={mask.OsmId} cover={mask.Cover} " +
                 $"area={mask.AreaSquareMeters:F0}m2 nearestRoute={nearest.DistanceMeters:F0}m " +
@@ -1761,10 +1857,10 @@ public sealed class RouteSceneryLayer
             if (cover is VegetationCoverType.None || area.Polygon.Length < 4 || area.BaseElevationMeters is null) continue;
             var ring = area.Polygon.Select(coordinate => _route.GetPositionForCoordinate(
                 coordinate[1], coordinate[0], area.BaseElevationMeters.Value))
-                .Select(position => new Vector2(position.X, position.Z)).ToArray();
+                .Select(position => new NVector2(position.X, position.Z)).ToArray();
             masks.Add(new LandCoverMask(cover, ring,
-                new Vector2(ring.Min(point => point.X), ring.Min(point => point.Y)),
-                new Vector2(ring.Max(point => point.X), ring.Max(point => point.Y)),
+                new NVector2(ring.Min(point => point.X), ring.Min(point => point.Y)),
+                new NVector2(ring.Max(point => point.X), ring.Max(point => point.Y)),
                 area.AreaSquareMeters, area.OsmId,
                 cover == VegetationCoverType.Woodland
                     ? _profile == SceneryProfile.MountainBike ? 144f : 10f
@@ -1774,8 +1870,10 @@ public sealed class RouteSceneryLayer
     }
 
     private static LandCoverSample? CoverAt(Vector3 point, IReadOnlyList<LandCoverMask> masks)
+        => CoverAt(new NVector2(point.X, point.Z), masks);
+
+    private static LandCoverSample? CoverAt(NVector2 p, IReadOnlyList<LandCoverMask> masks)
     {
-        var p = new Vector2(point.X, point.Z);
         var woodlandInfluence = 0f;
         var drylandInfluence = 0f;
         foreach (var mask in masks)
@@ -1798,8 +1896,8 @@ public sealed class RouteSceneryLayer
                 var segment = b - a;
                 var lengthSquared = segment.LengthSquared();
                 var t = lengthSquared > 1e-5f
-                    ? Mathf.Clamp((p - a).Dot(segment) / lengthSquared, 0f, 1f) : 0f;
-                distanceToEdge = Math.Min(distanceToEdge, p.DistanceTo(a + segment * t));
+                    ? Math.Clamp(NVector2.Dot(p - a, segment) / lengthSquared, 0f, 1f) : 0f;
+                distanceToEdge = Math.Min(distanceToEdge, NVector2.Distance(p, a + segment * t));
             }
             if (inside) return new LandCoverSample(mask.Cover,
                 mask.Cover == VegetationCoverType.Woodland ? 1f : 0f,
@@ -1827,6 +1925,127 @@ public sealed class RouteSceneryLayer
         "dryland" => VegetationCoverType.Meadow,
         _ => VegetationEnvironmentClassifier.ConservativeRouteDefault(_routeDefinition)
     };
+
+    private LandscapeBiomeMapRequest BuildLandscapeBiomeMapRequest()
+    {
+        var section = _route.Samples.Where(sample => sample.DistanceMeters >= _start - 12
+                && sample.DistanceMeters <= _end + 12).ToArray();
+        if (section.Length == 0) throw new InvalidOperationException("Landscape biome map needs route samples.");
+        var reach = LandscapeFieldReachMeters();
+        var minX = section.Min(sample => sample.Position.X) - reach;
+        var maxX = section.Max(sample => sample.Position.X) + reach;
+        var minZ = section.Min(sample => sample.Position.Z) - reach;
+        var maxZ = section.Max(sample => sample.Position.Z) + reach;
+        var defaultCover = LandscapeDefaultCover();
+        return new LandscapeBiomeMapRequest(1024, minX, maxX, minZ, maxZ, BuildLandCoverMasks(),
+            defaultCover is VegetationCoverType.ConservativeScrub or VegetationCoverType.Woodland,
+            defaultCover == VegetationCoverType.Meadow, LandscapeFieldSeed(), _biomeProfile, _profile,
+            _index, _profile == SceneryProfile.MountainBike
+                ? TrailEnvironmentBuilder.MountainBikeRibbonWidthMeters * .5f
+                : TrailEnvironmentBuilder.RideableTrailWidthMeters * .5f,
+            _routeId, _start, _end);
+    }
+
+    private async Task<(ImageTexture Texture, Vector4 Bounds)> BuildLandscapeBiomeMapAsync(
+        CancellationToken cancellationToken)
+    {
+        var request = BuildLandscapeBiomeMapRequest();
+        var pixels = await Task.Run(() => BuildLandscapeBiomeMapPixels(request, cancellationToken),
+            cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        var texture = CreateLandscapeBiomeMapTexture(request, pixels, out var bounds);
+        return (texture, bounds);
+    }
+
+    private static LandscapeBiomeMapPixels BuildLandscapeBiomeMapPixels(
+        LandscapeBiomeMapRequest request, CancellationToken cancellationToken)
+    {
+        var resolution = request.Resolution;
+        var pixels = new byte[resolution * resolution * 4];
+        var forestPixels = 0;
+        var drylandPixels = 0;
+        var proceduralWoodlandPixels = 0;
+        var drylandLowMaskPixels = 0;
+        var drylandMidMaskPixels = 0;
+        var drylandHighMaskPixels = 0;
+        var nearestScratch = request.RouteIndex.CreateNearestQueryScratch();
+        for (var y = 0; y < resolution; y++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var z = Lerp(request.MinZ, request.MaxZ, y / (resolution - 1f));
+            for (var x = 0; x < resolution; x++)
+            {
+                var point = new NVector2(Lerp(request.MinX, request.MaxX, x / (resolution - 1f)), z);
+                var cover = CoverAt(point, request.Masks);
+                var forest = cover?.WoodlandInfluence ?? 0f;
+                var dryland = cover?.DrylandInfluence ?? 0f;
+                if (request.UseWoodlandDefault && cover is null)
+                {
+                    var patchSignal = LandscapePatchValue(point.X, point.Y, request.DefaultSeed);
+                    forest = request.BiomeProfile == "woodland"
+                        ? .86f * WoodlandPatchInfluence(point.X, point.Y, request.DefaultSeed)
+                        : .64f * SmoothStep(.31f, .67f, patchSignal);
+                    if (forest > .05f) proceduralWoodlandPixels++;
+                }
+                else if (request.BiomeProfile == "woodland" && cover?.Cover == VegetationCoverType.Woodland)
+                    forest *= WoodlandPatchInfluence(point.X, point.Y, request.DefaultSeed);
+                else if (request.BiomeProfile == "woodland" && cover?.Cover == VegetationCoverType.Meadow)
+                {
+                    var proceduralWoodland = .76f * WoodlandPatchInfluence(point.X, point.Y, request.DefaultSeed);
+                    forest = Math.Max(forest, proceduralWoodland);
+                    dryland *= 1f - proceduralWoodland;
+                    if (proceduralWoodland > .05f) proceduralWoodlandPixels++;
+                }
+                else if (request.BiomeProfile == "dryland" && cover?.Cover == VegetationCoverType.Meadow)
+                {
+                    var patchSignal = LandscapePatchValue(point.X, point.Y, request.DefaultSeed);
+                    dryland = cover.Value.DrylandInfluence * Lerp(.28f, 1f,
+                        SmoothStep(.22f, .80f, patchSignal));
+                }
+                else if (request.UseDrylandDefault && cover is null)
+                    dryland = .18f + .82f * SmoothStep(.48f, .75f,
+                        LandscapePatchValue(point.X, point.Y, request.DefaultSeed));
+
+                if (forest > .05f) forestPixels++;
+                if (dryland > .05f) drylandPixels++;
+                if (dryland < .35f) drylandLowMaskPixels++;
+                else if (dryland < .65f) drylandMidMaskPixels++;
+                else drylandHighMaskPixels++;
+                var nearest = request.RouteIndex.Nearest(new NVector3(point.X, 0, point.Y), nearestScratch);
+                var trailEdge = 1f - SmoothStep(request.RideableHalfWidth + .15f,
+                    request.RideableHalfWidth + 9.0f, (float)Math.Sqrt(nearest.DistanceSquared));
+                var offset = (y * resolution + x) * 4;
+                pixels[offset] = ToRgba8(forest);
+                pixels[offset + 1] = ToRgba8(dryland);
+                pixels[offset + 2] = 0;
+                pixels[offset + 3] = ToRgba8(trailEdge);
+            }
+        }
+        return new LandscapeBiomeMapPixels(pixels, forestPixels, drylandPixels,
+            proceduralWoodlandPixels, drylandLowMaskPixels, drylandMidMaskPixels, drylandHighMaskPixels);
+    }
+
+    private ImageTexture CreateLandscapeBiomeMapTexture(LandscapeBiomeMapRequest request,
+        LandscapeBiomeMapPixels pixels, out Vector4 bounds)
+    {
+        bounds = new Vector4(request.MinX, request.MinZ,
+            Math.Max(1f, request.MaxX - request.MinX), Math.Max(1f, request.MaxZ - request.MinZ));
+        var image = Image.CreateFromData(request.Resolution, request.Resolution, false,
+            Image.Format.Rgba8, pixels.Data);
+        var texture = ImageTexture.CreateFromImage(image);
+        GD.Print($"[LandscapeBiomeMap] route={request.RouteId} section={request.SectionStart:F0}-{request.SectionEnd:F0}m " +
+            $"size={request.Resolution}x{request.Resolution} woodlandPixels={pixels.ForestPixels} " +
+            $"proceduralWoodlandPixels={pixels.ProceduralWoodlandPixels} drylandPixels={pixels.DrylandPixels} " +
+            $"drylandMaskBins=<.35:{pixels.DrylandLowMaskPixels},.35-.65:{pixels.DrylandMidMaskPixels},>=.65:{pixels.DrylandHighMaskPixels}> " +
+            $"defaultDryland={request.UseDrylandDefault} trailEdgeBand=9.0m " +
+            $"bounds=({request.MinX:F0},{request.MinZ:F0},{request.MaxX:F0},{request.MaxZ:F0})");
+        return texture;
+    }
+
+    private static byte ToRgba8(float value) => (byte)Math.Clamp(
+        (int)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f), 0, 255);
+
+    private static float Lerp(float from, float to, float amount) => from + (to - from) * amount;
 
     private ImageTexture BuildLandscapeBiomeMap(out Vector4 bounds)
     {
@@ -1953,7 +2172,8 @@ public sealed class RouteSceneryLayer
         (long)Math.Round(_start), _profile.ToString());
 
     private static List<(float X, float Z, ulong Seed, ulong Priority)> GeneratePoissonFieldCandidates(
-        float minX, float maxX, float minZ, float maxZ, float minimumSpacing, ulong routeSeed)
+        float minX, float maxX, float minZ, float maxZ, float minimumSpacing, ulong routeSeed,
+        CancellationToken cancellationToken = default)
     {
         var random = new Random(unchecked((int)(routeSeed ^ (routeSeed >> 32))));
         var cellSize = minimumSpacing * .70710678f;
@@ -1988,18 +2208,19 @@ public sealed class RouteSceneryLayer
             return true;
         }
 
-        AddPoint(Mathf.Lerp(minX, maxX, random.NextSingle()),
-            Mathf.Lerp(minZ, maxZ, random.NextSingle()));
+        AddPoint(Lerp(minX, maxX, random.NextSingle()),
+            Lerp(minZ, maxZ, random.NextSingle()));
         const int attemptsPerActivePoint = 24;
         const int maximumCandidateCount = 50000;
         while (active.Count > 0 && points.Count < maximumCandidateCount)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var activeSlot = random.Next(active.Count);
             var source = points[active[activeSlot]];
             var added = false;
             for (var attempt = 0; attempt < attemptsPerActivePoint; attempt++)
             {
-                var angle = random.NextSingle() * Mathf.Tau;
+                var angle = random.NextSingle() * MathF.Tau;
                 var distance = minimumSpacing * (1f + random.NextSingle());
                 var x = source.X + MathF.Cos(angle) * distance;
                 var z = source.Z + MathF.Sin(angle) * distance;
@@ -2028,9 +2249,9 @@ public sealed class RouteSceneryLayer
         var tz = gz - MathF.Floor(gz);
         tx = tx * tx * (3f - 2f * tx);
         tz = tz * tz * (3f - 2f * tz);
-        var a = Mathf.Lerp(HashUnit(FieldCellSeed(salt, ix, iz), 5), HashUnit(FieldCellSeed(salt, ix + 1, iz), 5), tx);
-        var b = Mathf.Lerp(HashUnit(FieldCellSeed(salt, ix, iz + 1), 5), HashUnit(FieldCellSeed(salt, ix + 1, iz + 1), 5), tx);
-        return Mathf.Lerp(a, b, tz);
+        var a = Lerp(HashUnit(FieldCellSeed(salt, ix, iz), 5), HashUnit(FieldCellSeed(salt, ix + 1, iz), 5), tx);
+        var b = Lerp(HashUnit(FieldCellSeed(salt, ix, iz + 1), 5), HashUnit(FieldCellSeed(salt, ix + 1, iz + 1), 5), tx);
+        return Lerp(a, b, tz);
     }
 
     private static float RotatedFieldNoise(float x, float z, float scale, float angle, ulong salt)
@@ -2045,12 +2266,12 @@ public sealed class RouteSceneryLayer
         // Give each scale its own deterministic orientation before blending.
         // A common axis across octaves made thresholded pasture masks trace
         // long, contour-like strips, even when the accepted points were blue-noise.
-        var warpXAngle = HashUnit(routeSeed, 0xA24BAED4963EE407UL) * Mathf.Tau;
-        var warpZAngle = HashUnit(routeSeed, 0x9FB21C651E98DF25UL) * Mathf.Tau;
-        var macroAngle = HashUnit(routeSeed, 0x9E3779B97F4A7C15UL) * Mathf.Tau;
-        var patchAngle = HashUnit(routeSeed, 0xD1B54A32D192ED03UL) * Mathf.Tau;
-        var microAngle = HashUnit(routeSeed, 0x94D049BB133111EBUL) * Mathf.Tau;
-        var detailAngle = HashUnit(routeSeed, 0xDB4F0B9175AE2165UL) * Mathf.Tau;
+        var warpXAngle = HashUnit(routeSeed, 0xA24BAED4963EE407UL) * MathF.Tau;
+        var warpZAngle = HashUnit(routeSeed, 0x9FB21C651E98DF25UL) * MathF.Tau;
+        var macroAngle = HashUnit(routeSeed, 0x9E3779B97F4A7C15UL) * MathF.Tau;
+        var patchAngle = HashUnit(routeSeed, 0xD1B54A32D192ED03UL) * MathF.Tau;
+        var microAngle = HashUnit(routeSeed, 0x94D049BB133111EBUL) * MathF.Tau;
+        var detailAngle = HashUnit(routeSeed, 0xDB4F0B9175AE2165UL) * MathF.Tau;
         var warpX = RotatedFieldNoise(x + 281.7f, z - 193.4f, 103f,
             warpXAngle, routeSeed ^ 0xA24BAED4963EE407UL);
         var warpZ = RotatedFieldNoise(x - 317.2f, z + 229.6f, 117f,
@@ -2075,10 +2296,10 @@ public sealed class RouteSceneryLayer
         // produce trees, and the global trunk-spacing check turned those
         // survivors into evenly spaced contour rows. Two warped scales create
         // wide irregular woodland interiors with open edges and clearings.
-        var warpXAngle = HashUnit(routeSeed, 0xA24BAED4963EE407UL) * Mathf.Tau;
-        var warpZAngle = HashUnit(routeSeed, 0x9FB21C651E98DF25UL) * Mathf.Tau;
-        var macroAngle = HashUnit(routeSeed, 0x9E3779B97F4A7C15UL) * Mathf.Tau;
-        var standAngle = HashUnit(routeSeed, 0xD1B54A32D192ED03UL) * Mathf.Tau;
+        var warpXAngle = HashUnit(routeSeed, 0xA24BAED4963EE407UL) * MathF.Tau;
+        var warpZAngle = HashUnit(routeSeed, 0x9FB21C651E98DF25UL) * MathF.Tau;
+        var macroAngle = HashUnit(routeSeed, 0x9E3779B97F4A7C15UL) * MathF.Tau;
+        var standAngle = HashUnit(routeSeed, 0xD1B54A32D192ED03UL) * MathF.Tau;
         var warpX = RotatedFieldNoise(x + 281.7f, z - 193.4f, 113f,
             warpXAngle, routeSeed ^ 0xA24BAED4963EE407UL);
         var warpZ = RotatedFieldNoise(x - 317.2f, z + 229.6f, 127f,

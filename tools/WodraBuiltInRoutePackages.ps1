@@ -1,5 +1,5 @@
 function Get-WodraBuiltInRouteDefinitions {
-    param([Parameter(Mandatory = $true)][string]$RepositoryRoot, [switch]$IncludeExperimentalRoutes)
+    param([Parameter(Mandatory = $true)][string]$RepositoryRoot, [switch]$IncludeAlphaRoutes)
 
     $routesRoot = Join-Path $RepositoryRoot 'routes\generated'
     $additionalRoutesRoot = Join-Path $routesRoot 'additional'
@@ -14,12 +14,13 @@ function Get-WodraBuiltInRouteDefinitions {
         [pscustomobject]@{ Id = 'signal-hill-big-easy-mtb'; SourceDirectory = $gameRoutesRoot; Files = @('route-points', 'terrain', 'vegetation', 'environment-backdrop') },
         [pscustomobject]@{ Id = 'wodra-xc-skills-loop'; SourceDirectory = $gameRoutesRoot; Files = @('route-points', 'terrain', 'vegetation', 'trail-features') }
     )
-    if ($IncludeExperimentalRoutes) {
-        $pineRoot = Join-Path $RepositoryRoot 'routes\user-packages\pine-hill-test'
+    if ($IncludeAlphaRoutes) {
+        $pineAttribution = Join-Path $RepositoryRoot 'src\IndoorCycling.Game\Data\Routes\pine-hill-test.ATTRIBUTION.md'
         $definitions += [pscustomobject]@{
-            Id = 'pine-hill-test'; SourceDirectory = $pineRoot
+            Id = 'pine-hill-test'; SourceDirectory = $gameRoutesRoot
             Files = @('route-points', 'buildings', 'landmarks', 'street-furniture', 'streets', 'terrain', 'vegetation', 'observations')
-            IsExperimental = $true
+            IsExperimental = $false
+            AttributionPath = $pineAttribution
         }
     }
     $definitions
@@ -50,10 +51,10 @@ function Write-WodraBuiltInRouteBundle {
         [Parameter(Mandatory = $true)][string]$RepositoryRoot,
         [Parameter(Mandatory = $true)][string]$DestinationRoot,
         [Parameter(Mandatory = $true)][string]$Version,
-        [switch]$IncludeExperimentalRoutes
+        [switch]$IncludeAlphaRoutes
     )
 
-    $definitions = @(Get-WodraBuiltInRouteDefinitions -RepositoryRoot $RepositoryRoot -IncludeExperimentalRoutes:$IncludeExperimentalRoutes)
+    $definitions = @(Get-WodraBuiltInRouteDefinitions -RepositoryRoot $RepositoryRoot -IncludeAlphaRoutes:$IncludeAlphaRoutes)
     $manifestRoutes = foreach ($definition in $definitions) {
         $destination = Join-Path $DestinationRoot $definition.Id
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
@@ -71,7 +72,7 @@ function Write-WodraBuiltInRouteBundle {
             Copy-Item -LiteralPath $generationManifestSource -Destination (Join-Path $destination $generationManifestName) -Force
         }
         if ($definition.Id -eq 'pine-hill-test') {
-            $attributionSource = Join-Path $definition.SourceDirectory 'ATTRIBUTION.md'
+            $attributionSource = [string]$definition.AttributionPath
             if (-not (Test-Path -LiteralPath $attributionSource -PathType Leaf)) { throw 'Pine Hill alpha package is missing ATTRIBUTION.md.' }
             Copy-Item -LiteralPath $attributionSource -Destination (Join-Path $destination 'ATTRIBUTION.md') -Force
             $runtimeAssets = @(
@@ -88,7 +89,7 @@ function Write-WodraBuiltInRouteBundle {
                 Copy-Item -LiteralPath $assetSource -Destination $assetTarget -Force
                 [pscustomobject]@{ Path = "Assets/World/PineHill/$assetName"; Sha256 = (Get-FileHash -LiteralPath $assetTarget -Algorithm SHA256).Hash.ToLowerInvariant() }
             }
-            $assetManifest = [pscustomobject]@{ RouteId = 'pine-hill-test'; IsExperimental = $true; Assets = @($assetRecords) }
+            $assetManifest = [pscustomobject]@{ RouteId = 'pine-hill-test'; IsExperimental = $false; Assets = @($assetRecords) }
             [System.IO.File]::WriteAllText((Join-Path $destination 'assets-manifest.json'),
                 (($assetManifest | ConvertTo-Json -Depth 5) + [Environment]::NewLine), [System.Text.UTF8Encoding]::new($false))
         }

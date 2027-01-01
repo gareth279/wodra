@@ -80,12 +80,12 @@ var tests = new (string Name, Action Run)[]
             || RouteSceneTransformMath.IsWithinHorizontalRadius(new Vector3(36.1f, 0, 0), Vector3.Zero, 36))
             throw new Exception("Authored-scene vegetation replacement radius must be horizontal, bounded, and deterministic.");
     }),
-    ("Pine Hill Test loads its closed loop geometry and remapped OSM/LINZ scenery package", () =>
+    ("Pine Hill loads as a production closed-loop route with remapped OSM/LINZ scenery", () =>
     {
         const string id = "pine-hill-test";
-        const string description = "A short experimental route reconstructed from GPS and driving footage to test Wodra's real-world route creation workflow.";
-        var route = RouteCatalog.GetById(id) ?? throw new Exception("Pine Hill Test is missing from the normal route catalogue.");
-        if (route.Name != "Pine Hill Test" || route.Description != description
+        const string description = "A 1.32 km closed road loop on Pine Hill in Dunedin. The route keeps its mapped centreline, generated elevation profile, and existing lap seam.";
+        var route = RouteCatalog.GetById(id) ?? throw new Exception("Pine Hill is missing from the normal route catalogue.");
+        if (route.Name != "Pine Hill, Dunedin" || route.Description != description
             || route.RouteType != "Loop" || route.Environment != RouteEnvironment.Road
             || route.Discipline != RouteDiscipline.Road || !route.SupportsVerifiedCompletionAchievement)
             throw new Exception("Pine Hill route metadata or loop policy is invalid.");

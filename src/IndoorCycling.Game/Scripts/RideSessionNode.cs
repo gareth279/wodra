@@ -96,6 +96,8 @@ public partial class RideSessionNode : Node
 	private static string? _exportFramePacingRenderer;
 	private static string? _exportFramePacingDriver;
 	private RideWorldView? _rideWorldView;
+	private RouteLoadingScreenController? _routeLoadingScreen;
+	private bool _loggedLoadingTelemetry;
 	private TrainerTelemetry? _lastTelemetry;
 	private double? _lastRequestedTrainerGradientPercent;
 	private DateTimeOffset? _lastTrainerCommandAtUtc;
@@ -140,8 +142,12 @@ public partial class RideSessionNode : Node
 	public RideActivityDraft? LastCompletedActivityDraft { get; private set; }
 	public string? LastAchievementSummary { get; private set; }
 	public string? LastRecordingError { get; private set; }
+	public string? LastStartFailureMessage { get; private set; }
+	public bool LastStartFailureWasWorldLoad { get; private set; }
+	public bool LastStartWasCancelled { get; private set; }
 	// Read-only observation seam for the production RideScreen invariance regression.
 	internal event Action<RideState, TrainerTelemetry, double>? RecordingSampleObservedForReview;
+	internal event Action<DateTimeOffset>? DebugRideSnapshotObservedForReview;
 
 	private RideFitRecorder? _rideRecorder;
 	private double? _pendingDebugJumpDistanceMeters;
@@ -225,11 +231,13 @@ public partial class RideSessionNode : Node
 		_hudController = GetNodeOrNull<HudController>("../HudController");
 		_deviceConnectionPanel = GetNodeOrNull<DeviceConnectionPanelController>("../DeviceConnectionPanel");
 		_rideWorldView = GetNodeOrNull<RideWorldView>("../RideWorldView");
+		_routeLoadingScreen = GetNodeOrNull<RouteLoadingScreenController>("../RouteLoadingScreen");
 		_hudController?.SetStatus("Choose a mode to begin.");
 	}
 
 	public async Task<bool> StartWorkoutSessionAsync(WorkoutDefinition definition, int? ftpWatts, bool useErg)
 	{
+		if (Volatile.Read(ref _rideStartPendingCount) > 0 || _sessionStarted) return false;
 		try { definition.Validate(ftpWatts); }
 		catch (Exception ex) { _hudController?.SetStatus(ex.Message); return false; }
 		_workoutDefinition = definition;
@@ -242,9 +250,36 @@ public partial class RideSessionNode : Node
 
 	public async Task<bool> StartTrainerSessionAsync(RouteDefinition? route = null, RideActivityMode? activityMode = null)
 	{
-		Interlocked.Increment(ref _rideStartPendingCount);
+		if (Interlocked.CompareExchange(ref _rideStartPendingCount, 1, 0) != 0)
+		{
+			LastStartFailureWasWorldLoad = false;
+			LastStartWasCancelled = false;
+			return false;
+		}
+		if (_sessionStarted)
+		{
+			Interlocked.Exchange(ref _rideStartPendingCount, 0);
+			LastStartFailureWasWorldLoad = false;
+			LastStartWasCancelled = false;
+			return false;
+		}
+		LastStartFailureWasWorldLoad = false;
+		LastStartWasCancelled = false;
+		LastStartFailureMessage = null;
+		var requestedRoute = route ?? RouteCatalog.Routes[0];
+		var loading = _routeLoadingScreen;
+		_loggedLoadingTelemetry = false;
 		try
 		{
+			if (loading is not null && (!loading.IsLoading || loading.CurrentRouteId != requestedRoute.Id))
+				loading.Begin(requestedRoute);
+			if (loading is not null) await loading.WaitUntilPresentedAsync();
+			if (loading?.CancellationRequested == true)
+			{
+				LastStartWasCancelled = true;
+				return false;
+			}
+			loading?.SetStage("Checking trainer connection");
 			var isWorkoutRequest = _workoutDefinition is not null && route?.Environment == RouteEnvironment.Raceway;
 			if (!isWorkoutRequest) ResetWorkoutState();
 			if (GameBootstrap.TrainerClient is null)
@@ -276,7 +311,9 @@ public partial class RideSessionNode : Node
 				GameLogger.Log("trainer_connected", new { mode = DebugTrainerMode, connected = GameBootstrap.TrainerClient.IsConnected });
 			_isWorkoutSession = isWorkoutRequest;
 			if (_isWorkoutSession) _workoutEngine = new WorkoutSessionEngine(_workoutDefinition!, _workoutFtpWatts);
-			_currentRoute = route ?? RouteCatalog.Routes[0];
+			_currentRoute = requestedRoute;
+			_rideState = RideState.Initial;
+			_elapsedSeconds = 0;
 			_routeCompletionCoverage.Reset(_currentRoute.DistanceMeters, 0);
 			var supportedModes = _currentRoute.SupportedModes;
 			CurrentActivityMode = activityMode is { } requested && supportedModes.Contains(requested)
@@ -299,6 +336,7 @@ public partial class RideSessionNode : Node
 			_currentActivityId = Guid.NewGuid();
 			_currentRiderProfileId = null;
 			_currentRideStravaAthleteId = null;
+			loading?.SetStage("Preparing rider profile and ride history");
 			try
 			{
 				var rider = await GameBootstrap.GetPersistentRiderAsync();
@@ -338,6 +376,45 @@ public partial class RideSessionNode : Node
 				GameLogger.Log("ride_history_profile_unavailable", new { message = ex.Message });
 				GD.PushWarning($"Ride history is unavailable; this ride will still run: {ex.Message}");
 			}
+			if (loading?.CancellationRequested == true)
+			{
+				LastStartWasCancelled = true;
+				_rideWorldView?.CancelPreparedRouteLoad(requestedRoute);
+				return false;
+			}
+			try
+			{
+				loading?.SetStage("Building the route world");
+				if (_rideWorldView is null)
+					throw new InvalidOperationException("The ride world is unavailable.");
+				await _rideWorldView.PrepareRouteAsync(requestedRoute, loading, loading?.CancellationToken ?? CancellationToken.None);
+			}
+			catch (OperationCanceledException) when (loading?.CancellationRequested == true)
+			{
+				_rideWorldView?.CancelPreparedRouteLoad(requestedRoute);
+				LastStartWasCancelled = true;
+				return false;
+			}
+			catch (Exception ex)
+			{
+				LastStartFailureWasWorldLoad = true;
+				LastStartFailureMessage = ex.Message;
+				loading?.Fail(ex.Message);
+				_hudController?.SetStatus($"Could not load {requestedRoute.Name}: {ex.Message}");
+				return false;
+			}
+			if (loading?.CancellationRequested == true)
+			{
+				_rideWorldView?.CancelPreparedRouteLoad(requestedRoute);
+				LastStartWasCancelled = true;
+				return false;
+			}
+			loading?.SetStage("Presenting the playable route");
+			loading?.Hide();
+			await WaitForPresentationFrameAsync();
+			GameLogger.Log("ride_first_playable_frame_presented", new { routeId = _currentRoute?.Id,
+				presentedAtUtc = DateTimeOffset.UtcNow });
+			loading?.Complete();
 			_activityStartedAtUtc = DateTimeOffset.UtcNow;
 			_currentActivityFitPath = null;
 			_lastStoppedRecordingPath = null;
@@ -349,6 +426,7 @@ public partial class RideSessionNode : Node
 			LastCompletedActivityId = null;
 			LastCompletedActivityDraft = null;
 			LastAchievementSummary = null;
+			loading?.SetStage("Starting the ride");
 			_sessionStarted = true;
 			_hudController?.BeginRideHudSession(!_isWorkoutSession && _currentRoute!.Capabilities.SupportsPacer &&
 				PacerEffortPresets.Find(PacerEffortPresets.NormalizeSelection(GameBootstrap.Settings.PacerPresetId)) is not null);
@@ -383,7 +461,12 @@ public partial class RideSessionNode : Node
 			_lastSentTrainerGradientPercent = null;
 			_trainerCommandDirty = true;
 			BeginDebugRide("trainer");
+			GameLogger.Log("ride_simulation_started", new { mode = DebugTrainerMode, routeId = _currentRoute?.Id,
+				routeName = _currentRoute?.Name, startedAtUtc = DateTimeOffset.UtcNow });
 			StartAutomaticRideRecording();
+			if (_rideRecorder is not null)
+				GameLogger.Log("ride_fit_recording_started", new { routeId = _currentRoute?.Id,
+					activityId = _currentActivityId, startedAtUtc = DateTimeOffset.UtcNow });
 
 			_hudController?.SetModeText("Trainer");
 			//_hudController?.SetStatus("Trainer session started.");
@@ -394,7 +477,7 @@ public partial class RideSessionNode : Node
 			GD.Print("Trainer ride session started.");
 			return true;
 		}
-		finally { Interlocked.Decrement(ref _rideStartPendingCount); }
+		finally { Interlocked.Exchange(ref _rideStartPendingCount, 0); }
 	}
 
 	/// <summary>Reapplies only the current ride target after trainer reconnection, never a queued historical command.</summary>
@@ -576,16 +659,41 @@ public partial class RideSessionNode : Node
 
 	public async Task StartFitReplaySessionAsync(string fitPath)
 	{
-		Interlocked.Increment(ref _rideStartPendingCount);
+		if (Interlocked.CompareExchange(ref _rideStartPendingCount, 1, 0) != 0) return;
+		if (_sessionStarted) { Interlocked.Exchange(ref _rideStartPendingCount, 0); return; }
+		var route = RouteCatalog.Routes[0];
+		var loading = _routeLoadingScreen;
 		try
 		{
+			if (loading is not null && (!loading.IsLoading || loading.CurrentRouteId != route.Id)) loading.Begin(route);
+			if (loading is not null) await loading.WaitUntilPresentedAsync();
+			if (loading?.CancellationRequested == true) { loading.Dismiss(); return; }
+			loading?.SetStage("Preparing FIT replay and rider profile");
 			try { SetActiveRideProfile(await GameBootstrap.GetPersistentRiderAsync()); }
 			catch (Exception ex) { GameLogger.Log("ride_profile_snapshot_unavailable", new { message = ex.Message }); }
 			_hudController?.SetDummyTrainerControls(null);
 			_fitReplayClient = new FakeTrainerClient();
 			await _fitReplayClient.ConnectAsync();
 
-			_currentRoute = RouteCatalog.Routes[0];
+			_currentRoute = route;
+			_rideState = RideState.Initial;
+			_elapsedSeconds = 0;
+			loading?.SetStage("Building the route world");
+			if (_rideWorldView is null) throw new InvalidOperationException("The ride world is unavailable.");
+			await _rideWorldView.PrepareRouteAsync(route, loading, loading?.CancellationToken ?? CancellationToken.None);
+			if (loading?.CancellationRequested == true)
+			{
+				_rideWorldView.CancelPreparedRouteLoad(route);
+				loading.Dismiss();
+				GameLogger.Log("fit_replay_start_cancelled", new { routeId = route.Id });
+				return;
+			}
+			loading?.SetStage("Presenting the playable route");
+			loading?.Hide();
+			await WaitForPresentationFrameAsync();
+			GameLogger.Log("ride_first_playable_frame_presented", new { routeId = route.Id,
+				mode = "fit_replay", presentedAtUtc = DateTimeOffset.UtcNow });
+			loading?.Complete();
 			_currentActivityId = null;
 			_currentRiderProfileId = null;
 			_sessionStarted = true;
@@ -600,6 +708,8 @@ public partial class RideSessionNode : Node
 			_elapsedSeconds = 0;
 			_manualGradientOffsetPercent = 0;
 			BeginDebugRide("fit_replay");
+			GameLogger.Log("ride_simulation_started", new { mode = "fit_replay", routeId = route.Id,
+				startedAtUtc = DateTimeOffset.UtcNow });
 
 			_hudController?.SetModeText("FIT Replay");
 			_hudController?.SetStatus($"FIT loaded: {fitPath}");
@@ -607,7 +717,19 @@ public partial class RideSessionNode : Node
 
 			GD.Print($"FIT replay session selected: {fitPath}");
 		}
-		finally { Interlocked.Decrement(ref _rideStartPendingCount); }
+		catch (Exception ex)
+		{
+			_hudController?.Hide();
+			if (ex is OperationCanceledException && loading?.CancellationRequested == true)
+			{
+				_rideWorldView?.CancelPreparedRouteLoad(route);
+				loading.Dismiss();
+				GameLogger.Log("fit_replay_start_cancelled", new { routeId = route.Id });
+			}
+			else loading?.Fail(ex.Message);
+			GameLogger.Log("fit_replay_start_failed", new { routeId = route.Id, message = ex.Message });
+		}
+		finally { Interlocked.Exchange(ref _rideStartPendingCount, 0); }
 	}
 
 	private void SetActiveRideProfile(RiderProfileRecord profile)
@@ -618,6 +740,17 @@ public partial class RideSessionNode : Node
 			profile.JerseyColor, profile.HelmetColor);
 		_rideWorldView?.PlayerRider.SetCustomization(profile.JerseyColor, profile.HelmetColor);
 		_activeRideBikeProfile = new BikeProfile(GameBootstrap.Settings.Rider.BikeName, profile.BikeWeightKg);
+	}
+
+	private async Task WaitForPresentationFrameAsync()
+	{
+		var driver = RenderingServer.GetCurrentRenderingDriverName();
+		if (driver.Contains("headless", StringComparison.OrdinalIgnoreCase)
+			|| driver.Contains("dummy", StringComparison.OrdinalIgnoreCase)
+			|| DisplayServer.GetName().Contains("headless", StringComparison.OrdinalIgnoreCase))
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		else
+			await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
 	}
 
 	public async Task ExitToMainMenuAsync()
@@ -1409,6 +1542,7 @@ public partial class RideSessionNode : Node
 		if (!_debugDiagnostics.Enabled) return;
 		var snapshot = BuildDebugSnapshot();
 		GameLogger.Log("debug_ride_snapshot", snapshot);
+		DebugRideSnapshotObservedForReview?.Invoke(snapshot.timestamp);
 		_hudController?.UpdateDebugOverlay(snapshot);
 	}
 
@@ -1785,6 +1919,7 @@ public partial class RideSessionNode : Node
 		var processStartedAt = pacingRecorder is null ? 0L : Stopwatch.GetTimestamp();
 		if (!_sessionStarted)
 		{
+			RefreshTrainerTelemetryDuringRouteLoad();
 			return;
 		}
 
@@ -1821,6 +1956,52 @@ public partial class RideSessionNode : Node
 		if (_debugDiagnostics.Enabled && _debugDiagnostics.SnapshotDue(delta)) WriteDebugSnapshot();
 		if (pacingRecorder is not null)
 			RecordFramePacingSample(Stopwatch.GetElapsedTime(processStartedAt).TotalMilliseconds);
+	}
+
+	private void RefreshTrainerTelemetryDuringRouteLoad()
+	{
+		if (_routeLoadingScreen?.IsLoading != true) return;
+		var trainer = GameBootstrap.TrainerClient;
+		if (trainer is null)
+		{
+			_routeLoadingScreen.SetTrainerStatus("No trainer configured · route preparation is paused until a trainer is ready.");
+			return;
+		}
+		if (!trainer.IsReady)
+		{
+			_routeLoadingScreen.SetTrainerStatus("Connecting to trainer · live telemetry will continue when it is ready.");
+			return;
+		}
+		try
+		{
+			var telemetry = AddFreshHeartRate(trainer.GetLatestTelemetry());
+			_lastTelemetry = telemetry;
+			var fresh = telemetry.IsFreshAt(DateTimeOffset.UtcNow);
+			var power = fresh && telemetry.HasPowerMeasurement ? $"{telemetry.PowerWatts} W" : "power unavailable";
+			var cadence = fresh && telemetry.HasCadenceMeasurement ? $"{telemetry.CadenceRpm} rpm" : "cadence unavailable";
+			_routeLoadingScreen.SetTrainerStatus($"Trainer connected · live telemetry {power} · {cadence}");
+			if (!_loggedLoadingTelemetry && fresh)
+			{
+				_loggedLoadingTelemetry = true;
+				GameLogger.Log("trainer_telemetry_during_route_loading", new
+				{
+					routeId = _routeLoadingScreen.CurrentRouteId,
+					connected = trainer.IsConnected,
+					telemetryAtUtc = telemetry.Timestamp,
+					powerWatts = telemetry.HasPowerMeasurement ? telemetry.PowerWatts : (int?)null,
+					cadenceRpm = telemetry.HasCadenceMeasurement ? telemetry.CadenceRpm : (int?)null
+				});
+			}
+		}
+		catch (Exception ex)
+		{
+			_routeLoadingScreen.SetTrainerStatus("Trainer connected · waiting for the next telemetry sample.");
+			GameLogger.Log("trainer_telemetry_route_loading_read_failed", new
+			{
+				routeId = _routeLoadingScreen.CurrentRouteId,
+				message = ex.Message
+			});
+		}
 	}
 
 	public async Task SetOnlineRidingEnabledAsync(bool enabled)

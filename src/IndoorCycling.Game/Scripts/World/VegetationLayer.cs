@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 
 /// <summary>Static OSM green-area meshes and compact MultiMesh tree batches.</summary>
@@ -59,13 +61,25 @@ public partial class VegetationLayer : Node3D
         IReadOnlyList<Vector3>? authoredSceneCenters = null,
         IReadOnlyList<double>? authoredSceneRouteDistances = null,
         RoadCorridorGeometry? sharedCorridor = null)
+        => ConfigureAsync(visualRoute, route, data, backgroundRoads, authoredSceneCenters,
+            authoredSceneRouteDistances, sharedCorridor).GetAwaiter().GetResult();
+
+    public async Task ConfigureAsync(VisualRoute visualRoute, RouteDefinition route, RouteVegetationData data,
+        IReadOnlyList<TerrainRoadCorridor>? backgroundRoads = null,
+        IReadOnlyList<Vector3>? authoredSceneCenters = null,
+        IReadOnlyList<double>? authoredSceneRouteDistances = null,
+        RoadCorridorGeometry? sharedCorridor = null,
+        Func<Task>? yieldBetweenBatches = null,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (_chunks.Count > 0 || VegetationAreaCount > 0 || TreesLoaded > 0)
             throw new InvalidOperationException("Vegetation layer is already configured.");
         var timer = Stopwatch.StartNew();
         var routeRoot = GetParent() as Node3D
             ?? throw new InvalidOperationException("Vegetation needs to be attached to its route root before configuration.");
-        var terrain = TerrainSampler = new VegetationTerrainSampler(routeRoot);
+        var terrain = TerrainSampler = new VegetationTerrainSampler(routeRoot, initialize: false);
+        await terrain.InitializeAsync(yieldBetweenBatches, cancellationToken);
         _routeLengthMeters = route.DistanceMeters;
         _wrapsAtRouteEnd = !visualRoute.IsPointToPoint;
         var corridor = sharedCorridor ?? VegetationEnvironmentClassifier.CreateRideableCorridor(visualRoute, route);
@@ -92,8 +106,12 @@ public partial class VegetationLayer : Node3D
         ExplicitTrees = sceneFilteredTrees.Count(item => item.Source == "osm-tree");
         TreeRows = sceneFilteredTrees.Count(item => item.Source == "tree-row");
         var mappedTrees = new List<VegetationTreePlacement>(sceneFilteredTrees.Length);
+        var processedTrees = 0;
         foreach (var tree in sceneFilteredTrees)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (yieldBetweenBatches is not null && ++processedTrees % 16 == 0)
+                await yieldBetweenBatches();
             var source = ToGodot(tree.LocalXMeters is { } x && tree.LocalZMeters is { } z
                 ? visualRoute.GetPositionForLocalCoordinate(x, z, tree.ElevationMeters ?? originElevation)
                 : visualRoute.GetPositionForCoordinate(tree.Latitude!.Value, tree.Longitude!.Value,
@@ -149,8 +167,13 @@ public partial class VegetationLayer : Node3D
                 canopyRadius, nearest.DistanceMeters, seed, seed, false));
         }
         MappedTreesLoaded = mappedTrees.Count;
-        var areaGeneration = VegetationAreaTreeGenerator.Generate(visualRoute, route, data.Areas,
-            mappedTrees.Select(tree => tree.Position).ToArray(), corridor, terrain);
+        var occupiedTreePositions = mappedTrees.Select(tree => tree.Position).ToArray();
+        var areaGeneration = yieldBetweenBatches is null
+            ? VegetationAreaTreeGenerator.Generate(visualRoute, route, data.Areas,
+                occupiedTreePositions, corridor, terrain, cancellationToken)
+            : await Task.Run(() => VegetationAreaTreeGenerator.Generate(visualRoute, route, data.Areas,
+                occupiedTreePositions, corridor, terrain, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var areaTrees = areaGeneration.Trees;
         GeneratedAreaTrees = areaTrees.Count;
         GeneratedTreeClusters = areaGeneration.ClusterCount;
@@ -162,13 +185,18 @@ public partial class VegetationLayer : Node3D
         var chunkCenters = new Dictionary<int, double>();
         var areaGroups = data.Areas.Where(item => item.RenderGround && item.BaseElevationMeters is not null)
             .GroupBy(item => Chunk(item.NearestRouteDistanceMeters)).OrderBy(group => group.Key);
+        var processedAreas = 0;
         foreach (var group in areaGroups)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var centerDistance = CenterDistance(group.Key);
             var surface = new SurfaceTool(); surface.Begin(Mesh.PrimitiveType.Triangles);
             var triangles = 0;
             foreach (var area in group)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (yieldBetweenBatches is not null && ++processedAreas % 4 == 0)
+                    await yieldBetweenBatches();
                 var ring = area.Polygon.Select(coordinate =>
                 {
                     var local = visualRoute.GetPositionForCoordinate(coordinate[1], coordinate[0], area.BaseElevationMeters!.Value);
@@ -225,12 +253,14 @@ public partial class VegetationLayer : Node3D
             };
             AddChild(instance); AddNode(chunkNodes, group.Key, instance); chunkCenters[group.Key] = centerDistance;
             AreaTriangleCount += triangles; AreaMeshInstanceCount++;
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
         }
 
         var treeGroups = renderedTrees.GroupBy(item => Chunk(item.RouteDistanceMeters)).OrderBy(group => group.Key);
         foreach (var group in treeGroups)
         foreach (var type in new[] { "conifer", "broadleaf", "poplar" })
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var selected = group.Where(item => item.Kind == type).OrderBy(item => item.Seed).ToArray();
             if (selected.Length == 0) continue;
             var chunkPose = visualRoute.GetPoseAtDistance(CenterDistance(group.Key));
