@@ -408,6 +408,7 @@ public partial class DeviceConnectionAutomationReviewTest : Node
 	{
 		await VerifyConnectedDevicesReleasedBeforeDummyMode();
 		await VerifyConnectedDevicesReleasedBeforeFitReplay();
+		await VerifyUnexpectedTrainerDisconnectRecovery();
 	}
 
 	private async Task<(Node Screen, FakeTrainer Trainer, FakeHeartRate HeartRate, FakeSteering Steering)> CreateAutoConnectedPhysicalSession()
@@ -467,19 +468,41 @@ public partial class DeviceConnectionAutomationReviewTest : Node
 		var (screen, trainer, heartRate, steering) = await CreateAutoConnectedPhysicalSession();
 		var start = screen.GetNode<StartPanelController>("StartPanel");
 		var rideSession = screen.GetNode<RideSessionNode>("RideSessionNode");
+		if (GameBootstrap.TrainerClient?.IsConnected != true || !RideSessionNode.CanApplyUpdate)
+			throw new InvalidOperationException("An idle, auto-connected trainer blocked update installation before a ride started.");
 		var fileDialog = start.GetNode<FileDialog>("FileDialog");
 		// Exercise the production FileSelected callback directly. The separate
 		// pre-ride layout test covers opening/dismissing the dialog.
 		fileDialog.EmitSignal(FileDialog.SignalName.FileSelected, Path.Combine(Path.GetTempPath(), "device-transition.fit"));
 		await WaitUntil(() => rideSession.IsRideActive && GameBootstrap.Mode == GameBootstrap.SessionMode.FitReplay);
+		if (RideSessionNode.CanApplyUpdate)
+			throw new InvalidOperationException("An unfinished FIT replay was not protected from update installation.");
+		rideSession.ToggleRidePause();
+		if (!rideSession.IsRidePaused || RideSessionNode.CanApplyUpdate)
+			throw new InvalidOperationException("Pausing an unfinished FIT replay made it eligible for update installation.");
+		rideSession.ToggleRidePause();
 		AssertPhysicalDevicesReleased(screen, trainer, heartRate, steering, "FIT replay");
 		if (GameBootstrap.TrainerClient is not null)
 			throw new InvalidOperationException("FIT replay retained the previous physical trainer client.");
 		await screen.GetNode<RideMenuPanelController>("RideMenuPanel").EndRideAndShowSummaryAsync();
 		var home = screen.GetNode<StartPanelController>("StartPanel");
 		await WaitUntil(() => home.Visible && !rideSession.IsRideActive);
+		if (!RideSessionNode.CanApplyUpdate)
+			throw new InvalidOperationException("A completed replay remained blocked after finalization returned to Home.");
 		await Settle(15);
 		AssertNoAutomaticReconnect(screen, trainer, heartRate, steering, "FIT replay return to Home");
+		screen.QueueFree();
+		await Settle(2);
+		GameBootstrap.ResetSession();
+	}
+
+	private async Task VerifyUnexpectedTrainerDisconnectRecovery()
+	{
+		var (screen, trainer, _, _) = await CreateAutoConnectedPhysicalSession();
+		trainer.SignalUnexpectedTransportLoss();
+		await WaitUntil(() => trainer.IsReady && trainer.ScanCount == 2);
+		if (GameBootstrap.TrainerClient?.IsConnected != true)
+			throw new InvalidOperationException("A true BLE transport loss did not restore the trainer through the existing recovery path.");
 		screen.QueueFree();
 		await Settle(2);
 		GameBootstrap.ResetSession();
@@ -636,6 +659,12 @@ public partial class DeviceConnectionAutomationReviewTest : Node
 			return Task.CompletedTask;
 		}
 		public void CompleteControlRequest() => _controlRequest.TrySetResult();
+		public void SignalUnexpectedTransportLoss()
+		{
+			_connected = false;
+			_ready = false;
+			RaiseDisconnected();
+		}
 	}
 
 	private sealed class FakeHeartRate : WindowsBleHeartRateClient

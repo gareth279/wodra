@@ -10,13 +10,15 @@ public partial class UpdaterServiceVisibilityReviewTest : Node
 	private VelopackUpdateService? _service;
 	private VelopackUpdatePanel? _panel;
 	private Control? _startupParent;
-	private bool _safeToApply;
+	private bool _rideActive;
+	private bool _rideFinalizationPending;
 
 	public override async void _Ready()
 	{
 		try
 		{
-			_service = new VelopackUpdateService(_backend, "0.1.0-alpha.1", "alpha", () => _safeToApply,
+			_service = new VelopackUpdateService(_backend, "0.1.0-alpha.1", "alpha",
+				() => UpdateInstallEligibilityPolicy.CanApply(_rideActive, _rideFinalizationPending),
 				(_, _) => { }, SynchronizationContext.Current);
 			_startupParent = new Control { Name = "HiddenStartupParent" };
 			AddChild(_startupParent);
@@ -41,6 +43,7 @@ public partial class UpdaterServiceVisibilityReviewTest : Node
 
 			install.EmitSignal(Button.SignalName.Pressed);
 			await Until(() => _service.Snapshot.Status == UpdaterStatus.Downloading, "download operation to start");
+			_rideActive = true;
 			_startupParent.Hide();
 			await _backend.DownloadStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
 			Require(!_startupParent.IsVisibleInTree() && _service.Snapshot.Status == UpdaterStatus.Downloading,
@@ -51,7 +54,12 @@ public partial class UpdaterServiceVisibilityReviewTest : Node
 			Require(_service.Snapshot.HasStagedPackage && _backend.ApplyCalls == 0,
 				"verified package stages and active ride prevents it from applying");
 			_startupParent.Show();
-			_safeToApply = true;
+			_rideActive = false;
+			_rideFinalizationPending = true;
+			_service.ApplyStagedUpdate();
+			Require(_backend.ApplyCalls == 0 && _service.Snapshot.HasStagedPackage,
+				"ride finalization continues to block a staged update after active riding ends");
+			_rideFinalizationPending = false;
 			_service.ApplyStagedUpdate();
 			Require(_backend.ApplyCalls == 1 && _service.Snapshot.Status == UpdaterStatus.Failed,
 				"returning without a Velopack restart remains a visible failure");
@@ -60,6 +68,7 @@ public partial class UpdaterServiceVisibilityReviewTest : Node
 
 			GD.Print("[UpdaterServiceVisibilityReview] PASS 100 percent verification failure remains retryable");
 			GD.Print("[UpdaterServiceVisibilityReview] PASS startup visibility, active-ride deferral, and visible apply failure");
+			GD.Print("[UpdaterServiceVisibilityReview] PASS ride finalization defers staged update until saved");
 			GetTree().Quit(0);
 		}
 		catch (Exception ex)

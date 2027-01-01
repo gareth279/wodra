@@ -22,6 +22,11 @@ using IndoorCycling.Trainer.Abstractions;
 
 public partial class RideSessionNode : Node
 {
+	private static RideSessionNode? _currentUpdateGateSession;
+	public static bool CanApplyUpdate => _currentUpdateGateSession is not { } session ||
+		UpdateInstallEligibilityPolicy.CanApply(session._sessionStarted,
+			session._endRideTask is { IsCompleted: false }, session._rideStartPendingCount > 0);
+
 	private HudController? _hudController;
 	private DeviceConnectionPanelController? _deviceConnectionPanel;
 
@@ -35,6 +40,7 @@ public partial class RideSessionNode : Node
 	public RideActivityMode CurrentActivityMode { get; private set; } = RideActivityMode.FreeRide;
 	public TrackEffortResult? TrackEffortResult => _trackEffort?.Result;
 	private bool _sessionStarted;
+	private int _rideStartPendingCount;
 	private bool _trainerSessionActive;
 	private bool _fitReplaySessionActive;
 	private WorkoutSessionEngine? _workoutEngine;
@@ -214,6 +220,7 @@ public partial class RideSessionNode : Node
 
 	public override void _Ready()
 	{
+		_currentUpdateGateSession = this;
 		GetTree().AutoAcceptQuit = false;
 		_hudController = GetNodeOrNull<HudController>("../HudController");
 		_deviceConnectionPanel = GetNodeOrNull<DeviceConnectionPanelController>("../DeviceConnectionPanel");
@@ -235,154 +242,159 @@ public partial class RideSessionNode : Node
 
 	public async Task<bool> StartTrainerSessionAsync(RouteDefinition? route = null, RideActivityMode? activityMode = null)
 	{
-		var isWorkoutRequest = _workoutDefinition is not null && route?.Environment == RouteEnvironment.Raceway;
-		if (!isWorkoutRequest) ResetWorkoutState();
-		if (GameBootstrap.TrainerClient is null)
-		{
-			_hudController?.SetStatus("No trainer client configured.");
-			return false;
-		}
-
-		if (!GameBootstrap.TrainerClient.IsReady)
-		{
-			if (GameBootstrap.TrainerClient is WindowsBleTrainerClient)
-			{
-				_hudController?.SetStatus("Trainer is reconnecting. Wait for the connection screen to show Ready before starting the ride.");
-				return false;
-			}
-			_hudController?.SetStatus("Connecting to trainer...");
-			await GameBootstrap.TrainerClient.ConnectAsync();
-		}
-		else
-		{
-			_hudController?.SetStatus("Trainer already connected.");
-		}
-		if (GameBootstrap.TrainerClient?.IsReady != true)
-		{
-			_hudController?.SetStatus("Trainer is not ready. Reconnect before starting the ride.");
-			return false;
-		}
-		if (GameBootstrap.DebugModeEnabled)
-			GameLogger.Log("trainer_connected", new { mode = DebugTrainerMode, connected = GameBootstrap.TrainerClient.IsConnected });
-		_isWorkoutSession = isWorkoutRequest;
-		if (_isWorkoutSession) _workoutEngine = new WorkoutSessionEngine(_workoutDefinition!, _workoutFtpWatts);
-		_currentRoute = route ?? RouteCatalog.Routes[0];
-		_routeCompletionCoverage.Reset(_currentRoute.DistanceMeters, 0);
-		var supportedModes = _currentRoute.SupportedModes;
-		CurrentActivityMode = activityMode is { } requested && supportedModes.Contains(requested)
-			? requested : RideActivityMode.FreeRide;
-		_trackEffort = _currentRoute.Environment == RouteEnvironment.Velodrome
-			? new TrackEffortTimingController(CurrentActivityMode) : null;
-		_routeEffortTracker = _currentRoute.Environment is RouteEnvironment.Road or RouteEnvironment.Trail
-			? new RouteEffortTimingTracker(_currentRoute.DistanceMeters, RouteEffortCatalog.ForwardDirection,
-				RouteEffortCatalog.ForRoute(_currentRoute!)) : null;
-		_routeEffortResults.Clear();
-		_routeEffortPersonalBests.Clear();
-		_routeEffortsInvalidatedByReposition = false;
-		_trackBestSaved = false;
-		_achievementNotificationTracker = null;
-		_achievementProgressEligible = false;
-		_hudController?.SetDummyTrainerControls(GameBootstrap.TrainerClient as FakeTrainerClient);
-		if (!_currentRoute.Capabilities.SupportsGhost ||
-			(GhostRider is not null && GhostRider.RouteId != _currentRoute?.Id))
-		{ GhostRider = null; GhostActivityId = null; }
-		_currentActivityId = Guid.NewGuid();
-		_currentRiderProfileId = null;
-		_currentRideStravaAthleteId = null;
+		Interlocked.Increment(ref _rideStartPendingCount);
 		try
 		{
-			var rider = await GameBootstrap.GetPersistentRiderAsync();
-			_currentRiderProfileId = rider.Id;
-			SetActiveRideProfile(rider);
-			_routeEffortPersonalBests.Clear();
-			if (_routeEffortTracker is not null && GameBootstrap.RideHistory is { } effortRepository)
-				foreach (var effortDefinition in RouteEffortCatalog.ForRoute(_currentRoute!))
-				{
-					var history = await effortRepository.GetRouteEffortHistoryAsync(rider.Id, _currentRoute!.Id,
-						_currentRoute.GeometryFingerprint, effortDefinition.Direction, effortDefinition.Id);
-					if (history.PersonalBest is { } personalBest)
-						_routeEffortPersonalBests[effortDefinition.Id] = personalBest.ElapsedSeconds;
-				}
-			_achievementProgressEligible = !GameBootstrap.DebugModeEnabled && GameBootstrap.TrainerClient is not FakeTrainerClient;
-			if (_achievementProgressEligible && GameBootstrap.RideHistory is { } progressRepository)
-				_achievementNotificationTracker = new AchievementRideNotificationTracker(
-					await progressRepository.GetAchievementProgressAsync(rider.Id));
-			_currentRideStravaAthleteId = StravaIntegrationClient.Shared.GetLink(rider.Id)?.AthleteId;
-			GameLogger.Log("ride_profile_snapshot_created", new
+			var isWorkoutRequest = _workoutDefinition is not null && route?.Environment == RouteEnvironment.Raceway;
+			if (!isWorkoutRequest) ResetWorkoutState();
+			if (GameBootstrap.TrainerClient is null)
 			{
-				profileId = rider.Id,
-				profileName = rider.Name,
-				bodyWeightKg = rider.BodyWeightKg,
-				bikeWeightKg = rider.BikeWeightKg,
-				trainerDifficultyPercent = rider.TrainerDifficultyPercent
-			});
-			if (GameBootstrap.TrainerClient is FakeTrainerClient { HasLiveDummyControls: true } dummy)
-				dummy.SetDummyOutput(GameBootstrap.Settings.DummyTrainer.CalculateWatts(rider.BodyWeightKg),
-					GameBootstrap.Settings.DummyTrainer.CadenceRpm);
+				_hudController?.SetStatus("No trainer client configured.");
+				return false;
+			}
+
+			if (!GameBootstrap.TrainerClient.IsReady)
+			{
+				if (GameBootstrap.TrainerClient is WindowsBleTrainerClient)
+				{
+					_hudController?.SetStatus("Trainer is reconnecting. Wait for the connection screen to show Ready before starting the ride.");
+					return false;
+				}
+				_hudController?.SetStatus("Connecting to trainer...");
+				await GameBootstrap.TrainerClient.ConnectAsync();
+			}
+			else
+			{
+				_hudController?.SetStatus("Trainer already connected.");
+			}
+			if (GameBootstrap.TrainerClient?.IsReady != true)
+			{
+				_hudController?.SetStatus("Trainer is not ready. Reconnect before starting the ride.");
+				return false;
+			}
+			if (GameBootstrap.DebugModeEnabled)
+				GameLogger.Log("trainer_connected", new { mode = DebugTrainerMode, connected = GameBootstrap.TrainerClient.IsConnected });
+			_isWorkoutSession = isWorkoutRequest;
+			if (_isWorkoutSession) _workoutEngine = new WorkoutSessionEngine(_workoutDefinition!, _workoutFtpWatts);
+			_currentRoute = route ?? RouteCatalog.Routes[0];
+			_routeCompletionCoverage.Reset(_currentRoute.DistanceMeters, 0);
+			var supportedModes = _currentRoute.SupportedModes;
+			CurrentActivityMode = activityMode is { } requested && supportedModes.Contains(requested)
+				? requested : RideActivityMode.FreeRide;
+			_trackEffort = _currentRoute.Environment == RouteEnvironment.Velodrome
+				? new TrackEffortTimingController(CurrentActivityMode) : null;
+			_routeEffortTracker = _currentRoute.Environment is RouteEnvironment.Road or RouteEnvironment.Trail
+				? new RouteEffortTimingTracker(_currentRoute.DistanceMeters, RouteEffortCatalog.ForwardDirection,
+					RouteEffortCatalog.ForRoute(_currentRoute!)) : null;
+			_routeEffortResults.Clear();
+			_routeEffortPersonalBests.Clear();
+			_routeEffortsInvalidatedByReposition = false;
+			_trackBestSaved = false;
+			_achievementNotificationTracker = null;
+			_achievementProgressEligible = false;
 			_hudController?.SetDummyTrainerControls(GameBootstrap.TrainerClient as FakeTrainerClient);
-			if (GameBootstrap.DebugModeEnabled || GameBootstrap.TrainerClient is FakeTrainerClient || rider.IsTestProfile)
-				_trackEffort?.MarkPractice("dummy, debug or test-profile ride");
-		}
-		catch (Exception ex)
-		{
-			GameLogger.Log("ride_history_profile_unavailable", new { message = ex.Message });
-			GD.PushWarning($"Ride history is unavailable; this ride will still run: {ex.Message}");
-		}
-		_activityStartedAtUtc = DateTimeOffset.UtcNow;
-		_currentActivityFitPath = null;
-		_lastStoppedRecordingPath = null;
-		LastRecordingError = null;
-		_activityAccumulator.Reset();
-		_actualRiddenDistanceMeters = 0;
-		_routeEffortResults.Clear();
-		_fitSegments.Clear();
-		LastCompletedActivityId = null;
-		LastCompletedActivityDraft = null;
-		LastAchievementSummary = null;
-		_sessionStarted = true;
-		_hudController?.BeginRideHudSession(!_isWorkoutSession && _currentRoute!.Capabilities.SupportsPacer &&
-			PacerEffortPresets.Find(PacerEffortPresets.NormalizeSelection(GameBootstrap.Settings.PacerPresetId)) is not null);
-		_hudController?.SetTrackEffortStatus(_trackEffort?.DisplayStatusText);
-		if (_isWorkoutSession)
-		{
-			_workoutControlSessionId++;
-			_workoutControlStarted = false;
-			_workoutControlReleased = !_workoutErgRequested;
-			_workoutCompletionStarted = false;
-			_workoutTargetDirty = true;
-			_lastWorkoutTargetSent = null;
-			_workoutTargetSendElapsed = 1;
-			_workoutControlMessage = _workoutErgRequested
-				? "Starting ERG target control…" : "Targets only · trainer resistance remains at its current setting.";
-			_hudController?.BeginWorkoutHudSession(SkipWorkoutInterval, AdjustWorkoutIntensity);
-			if (_workoutErgRequested) _ = BeginWorkoutControlAsync(_workoutControlSessionId);
-		}
-		_trainerSessionActive = true;
-		_trainerCommandWarningSessionId = _trainerCommandWarningPolicy.BeginSession();
-		_trainerCommandWarningText = null;
-		_fitReplaySessionActive = false;
-		_rideState = RideState.Initial;
-		_catchUpResumeSpeedKph = null;
-		_hudController?.SetRecordingState(false, false);
-		_pauseGate.Resume();
-		_hudController?.SetRidePaused(false);
-		_elapsedSeconds = 0;
-		_manualGradientOffsetPercent = 0;
+			if (!_currentRoute.Capabilities.SupportsGhost ||
+				(GhostRider is not null && GhostRider.RouteId != _currentRoute?.Id))
+			{ GhostRider = null; GhostActivityId = null; }
+			_currentActivityId = Guid.NewGuid();
+			_currentRiderProfileId = null;
+			_currentRideStravaAthleteId = null;
+			try
+			{
+				var rider = await GameBootstrap.GetPersistentRiderAsync();
+				_currentRiderProfileId = rider.Id;
+				SetActiveRideProfile(rider);
+				_routeEffortPersonalBests.Clear();
+				if (_routeEffortTracker is not null && GameBootstrap.RideHistory is { } effortRepository)
+					foreach (var effortDefinition in RouteEffortCatalog.ForRoute(_currentRoute!))
+					{
+						var history = await effortRepository.GetRouteEffortHistoryAsync(rider.Id, _currentRoute!.Id,
+							_currentRoute.GeometryFingerprint, effortDefinition.Direction, effortDefinition.Id);
+						if (history.PersonalBest is { } personalBest)
+							_routeEffortPersonalBests[effortDefinition.Id] = personalBest.ElapsedSeconds;
+					}
+				_achievementProgressEligible = !GameBootstrap.DebugModeEnabled && GameBootstrap.TrainerClient is not FakeTrainerClient;
+				if (_achievementProgressEligible && GameBootstrap.RideHistory is { } progressRepository)
+					_achievementNotificationTracker = new AchievementRideNotificationTracker(
+						await progressRepository.GetAchievementProgressAsync(rider.Id));
+				_currentRideStravaAthleteId = StravaIntegrationClient.Shared.GetLink(rider.Id)?.AthleteId;
+				GameLogger.Log("ride_profile_snapshot_created", new
+				{
+					profileId = rider.Id,
+					profileName = rider.Name,
+					bodyWeightKg = rider.BodyWeightKg,
+					bikeWeightKg = rider.BikeWeightKg,
+					trainerDifficultyPercent = rider.TrainerDifficultyPercent
+				});
+				if (GameBootstrap.TrainerClient is FakeTrainerClient { HasLiveDummyControls: true } dummy)
+					dummy.SetDummyOutput(GameBootstrap.Settings.DummyTrainer.CalculateWatts(rider.BodyWeightKg),
+						GameBootstrap.Settings.DummyTrainer.CadenceRpm);
+				_hudController?.SetDummyTrainerControls(GameBootstrap.TrainerClient as FakeTrainerClient);
+				if (GameBootstrap.DebugModeEnabled || GameBootstrap.TrainerClient is FakeTrainerClient || rider.IsTestProfile)
+					_trackEffort?.MarkPractice("dummy, debug or test-profile ride");
+			}
+			catch (Exception ex)
+			{
+				GameLogger.Log("ride_history_profile_unavailable", new { message = ex.Message });
+				GD.PushWarning($"Ride history is unavailable; this ride will still run: {ex.Message}");
+			}
+			_activityStartedAtUtc = DateTimeOffset.UtcNow;
+			_currentActivityFitPath = null;
+			_lastStoppedRecordingPath = null;
+			LastRecordingError = null;
+			_activityAccumulator.Reset();
+			_actualRiddenDistanceMeters = 0;
+			_routeEffortResults.Clear();
+			_fitSegments.Clear();
+			LastCompletedActivityId = null;
+			LastCompletedActivityDraft = null;
+			LastAchievementSummary = null;
+			_sessionStarted = true;
+			_hudController?.BeginRideHudSession(!_isWorkoutSession && _currentRoute!.Capabilities.SupportsPacer &&
+				PacerEffortPresets.Find(PacerEffortPresets.NormalizeSelection(GameBootstrap.Settings.PacerPresetId)) is not null);
+			_hudController?.SetTrackEffortStatus(_trackEffort?.DisplayStatusText);
+			if (_isWorkoutSession)
+			{
+				_workoutControlSessionId++;
+				_workoutControlStarted = false;
+				_workoutControlReleased = !_workoutErgRequested;
+				_workoutCompletionStarted = false;
+				_workoutTargetDirty = true;
+				_lastWorkoutTargetSent = null;
+				_workoutTargetSendElapsed = 1;
+				_workoutControlMessage = _workoutErgRequested
+					? "Starting ERG target control…" : "Targets only · trainer resistance remains at its current setting.";
+				_hudController?.BeginWorkoutHudSession(SkipWorkoutInterval, AdjustWorkoutIntensity);
+				if (_workoutErgRequested) _ = BeginWorkoutControlAsync(_workoutControlSessionId);
+			}
+			_trainerSessionActive = true;
+			_trainerCommandWarningSessionId = _trainerCommandWarningPolicy.BeginSession();
+			_trainerCommandWarningText = null;
+			_fitReplaySessionActive = false;
+			_rideState = RideState.Initial;
+			_catchUpResumeSpeedKph = null;
+			_hudController?.SetRecordingState(false, false);
+			_pauseGate.Resume();
+			_hudController?.SetRidePaused(false);
+			_elapsedSeconds = 0;
+			_manualGradientOffsetPercent = 0;
 
-		_trainerCommandElapsedSeconds = TrainerCommandMinIntervalSeconds;
-		_lastSentTrainerGradientPercent = null;
-		_trainerCommandDirty = true;
-		BeginDebugRide("trainer");
-		StartAutomaticRideRecording();
+			_trainerCommandElapsedSeconds = TrainerCommandMinIntervalSeconds;
+			_lastSentTrainerGradientPercent = null;
+			_trainerCommandDirty = true;
+			BeginDebugRide("trainer");
+			StartAutomaticRideRecording();
 
-		_hudController?.SetModeText("Trainer");
-		//_hudController?.SetStatus("Trainer session started.");
-		_hudController?.SetStatus($"Trainer session started: {_currentRoute?.Name ?? "No route"}");
-		if (_debugDiagnostics.Enabled)
-			GameLogger.Log("ride_started", new { mode = DebugTrainerMode, routeId = _currentRoute?.Id, routeName = _currentRoute?.Name });
+			_hudController?.SetModeText("Trainer");
+			//_hudController?.SetStatus("Trainer session started.");
+			_hudController?.SetStatus($"Trainer session started: {_currentRoute?.Name ?? "No route"}");
+			if (_debugDiagnostics.Enabled)
+				GameLogger.Log("ride_started", new { mode = DebugTrainerMode, routeId = _currentRoute?.Id, routeName = _currentRoute?.Name });
 
-		GD.Print("Trainer ride session started.");
-		return true;
+			GD.Print("Trainer ride session started.");
+			return true;
+		}
+		finally { Interlocked.Decrement(ref _rideStartPendingCount); }
 	}
 
 	/// <summary>Reapplies only the current ride target after trainer reconnection, never a queued historical command.</summary>
@@ -564,33 +576,38 @@ public partial class RideSessionNode : Node
 
 	public async Task StartFitReplaySessionAsync(string fitPath)
 	{
-		try { SetActiveRideProfile(await GameBootstrap.GetPersistentRiderAsync()); }
-		catch (Exception ex) { GameLogger.Log("ride_profile_snapshot_unavailable", new { message = ex.Message }); }
-		_hudController?.SetDummyTrainerControls(null);
-		_fitReplayClient = new FakeTrainerClient();
-		await _fitReplayClient.ConnectAsync();
+		Interlocked.Increment(ref _rideStartPendingCount);
+		try
+		{
+			try { SetActiveRideProfile(await GameBootstrap.GetPersistentRiderAsync()); }
+			catch (Exception ex) { GameLogger.Log("ride_profile_snapshot_unavailable", new { message = ex.Message }); }
+			_hudController?.SetDummyTrainerControls(null);
+			_fitReplayClient = new FakeTrainerClient();
+			await _fitReplayClient.ConnectAsync();
 
-		_currentRoute = RouteCatalog.Routes[0];
-		_currentActivityId = null;
-		_currentRiderProfileId = null;
-		_sessionStarted = true;
-		_hudController?.BeginRideHudSession(startedWithPacer: false);
-		_trainerSessionActive = false;
-		_fitReplaySessionActive = true;
-		_rideState = RideState.Initial;
-		_catchUpResumeSpeedKph = null;
-		_hudController?.SetRecordingState(false, false);
-		_pauseGate.Resume();
-		_hudController?.SetRidePaused(false);
-		_elapsedSeconds = 0;
-		_manualGradientOffsetPercent = 0;
-		BeginDebugRide("fit_replay");
+			_currentRoute = RouteCatalog.Routes[0];
+			_currentActivityId = null;
+			_currentRiderProfileId = null;
+			_sessionStarted = true;
+			_hudController?.BeginRideHudSession(startedWithPacer: false);
+			_trainerSessionActive = false;
+			_fitReplaySessionActive = true;
+			_rideState = RideState.Initial;
+			_catchUpResumeSpeedKph = null;
+			_hudController?.SetRecordingState(false, false);
+			_pauseGate.Resume();
+			_hudController?.SetRidePaused(false);
+			_elapsedSeconds = 0;
+			_manualGradientOffsetPercent = 0;
+			BeginDebugRide("fit_replay");
 
-		_hudController?.SetModeText("FIT Replay");
-		_hudController?.SetStatus($"FIT loaded: {fitPath}");
-		if (_debugDiagnostics.Enabled) GameLogger.Log("ride_started", new { mode = "fit_replay", fitPath });
+			_hudController?.SetModeText("FIT Replay");
+			_hudController?.SetStatus($"FIT loaded: {fitPath}");
+			if (_debugDiagnostics.Enabled) GameLogger.Log("ride_started", new { mode = "fit_replay", fitPath });
 
-		GD.Print($"FIT replay session selected: {fitPath}");
+			GD.Print($"FIT replay session selected: {fitPath}");
+		}
+		finally { Interlocked.Decrement(ref _rideStartPendingCount); }
 	}
 
 	private void SetActiveRideProfile(RiderProfileRecord profile)
@@ -832,6 +849,7 @@ public partial class RideSessionNode : Node
 
 	public override void _ExitTree()
 	{
+		if (ReferenceEquals(_currentUpdateGateSession, this)) _currentUpdateGateSession = null;
 		if (_rideRecorder is null) return;
 		try { FinaliseRecording(); }
 		catch (Exception ex)
