@@ -4,7 +4,7 @@ Captured 2026-11-04 with Godot 4.6.2 stable Mono on an NVIDIA Quadro P620 (OpenG
 
 ## Production RideScreen proof
 
-The normal route catalogue loaded Pine Hill Test and started the production `RideScreen` with the simulated trainer. One uninterrupted active session crossed the seam three times, advanced the HUD from lap 1 through lap 4, kept FIT recording active, and ended through the normal Ride Menu. The graphical review passed 21 production assertions. The latest FIT contains 214 samples and 3,978.7 m; the ride telemetry is in [`pine-three-lap-ride.csv`](pine-three-lap-ride.csv).
+The normal route catalogue loaded Pine Hill, Dunedin and started the production `RideScreen` with the simulated trainer. One uninterrupted active session crossed the seam three times, advanced the HUD from lap 1 through lap 4, kept FIT recording active, and ended through the normal Ride Menu. The graphical review passed 21 production assertions. The latest FIT contains 214 samples and 3,978.7 m; the ride telemetry is in [`pine-three-lap-ride.csv`](pine-three-lap-ride.csv).
 
 - `pine-route-selection.png`: route catalogue and elevation preview.
 - `pine-loop-lap*-before-seam.png` and `pine-loop-lap*-after-seam.png`: production camera views around each crossing.

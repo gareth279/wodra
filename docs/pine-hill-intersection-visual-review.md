@@ -1,6 +1,8 @@
 # Pine Hill 1,372 m asset-quality and RideScreen review
 
-**Status: prototype only; visual acceptance is pending owner review. PR #176 remains draft and unmerged.** This pass is restricted to the give-way intersection. The route, OSM/LINZ data, catalogue, trainer and ride simulation remain the existing implementation.
+**Status: historical prototype visual review; visual acceptance is pending owner review. PR #176 remains draft and unmerged.** This pass is restricted to the give-way intersection and predates the Alpha.105 production route promotion.
+
+This is a historical visual review of the earlier 1,679.8 m point-to-point prototype. The current production route is the 1,322.354 m closed loop documented in [Pine Hill route](pine-hill-test-route.md); the earlier distance and route type below do not describe Alpha.105.
 
 ## Local visual evidence
 
@@ -57,6 +59,6 @@ On 2026-11-04, Windows / Godot 4.6.2 / OpenGL compatibility / Quadro P620, 1600Ã
 | Godot render video memory | 212.9 MiB | RenderingServer `VideoMemUsed` counter |
 | Dedicated VRAM used / free | 1,539 / 425 MiB of 2,048 MiB | `nvidia-smi` card-wide sample during the run, includes desktop/other processes |
 
-The RideScreen review loaded Pine Hill Test from the normal catalogue, selected its preview/elevation profile, loaded all required OSM/LINZ and authored scenery, captured at three approach poses plus the source GPS pose and chase view, then rode with the dummy trainer. Result: 28 production assertions passed; route length 1,679.8 m. The route is point-to-point, so no loop seam is claimed. Debug and Release Game builds succeeded. `IndoorCycling.VisualRoute.Tests` passed after updating the marking width assertion. Existing renderer/RID and text-server teardown leak messages still appear when the test process exits; they did not prevent capture or assertions.
+The historical RideScreen review loaded Pine Hill Test from the normal catalogue, selected its preview/elevation profile, loaded all required OSM/LINZ and authored scenery, captured at three approach poses plus the source GPS pose and chase view, then rode with the dummy trainer. Result: 28 production assertions passed for that earlier route version. Debug and Release Game builds succeeded. `IndoorCycling.VisualRoute.Tests` passed after updating the marking width assertion. Existing renderer/RID and text-server teardown leak messages still appear when the test process exits; they did not prevent capture or assertions.
 
-No source video, raw frame or comparison image is committed. The new fence texture is a derived image from the user's footage and remains only in the focused branch; it must stay out of public releases unless separately reviewed and authorized.
+No source video, raw frame or comparison image is committed. At the time of this earlier review the derived fence texture had not been cleared for public distribution. The footage owner later approved public distribution in Wodra of the cropped, rectified fence texture on 1 January 2027 NZDT; the approval is limited to that derivative and is recorded in the [route attribution file](../src/IndoorCycling.Game/Data/Routes/pine-hill-test.ATTRIBUTION.md).

@@ -152,9 +152,18 @@ public partial class MountainBikeRideScreenReviewTest : Node
             var start = selection.FindChildren("StartRide", "Button", true, false).OfType<Button>().Single();
             Assert(!start.Disabled, "the point-to-point MTB route exposes an enabled Start Ride action");
             start.EmitSignal(BaseButton.SignalName.Pressed);
-            await Settle(2);
-            if (session.CurrentRoute?.Id != mountainBike.Id)
-                throw new InvalidOperationException("The production Start Ride action did not start the selected MTB route.");
+            var routeLoading = screen.GetNode<RouteLoadingScreenController>("RouteLoadingScreen");
+            var routeStartDeadline = DateTimeOffset.UtcNow.AddMinutes(4);
+            while ((!session.IsRideActive || session.CurrentRoute?.Id != mountainBike.Id ||
+                    world.RouteGeometry is null || routeLoading.Visible) && DateTimeOffset.UtcNow < routeStartDeadline)
+            {
+                if (routeLoading.HasFailed)
+                    throw new InvalidOperationException($"The selected MTB route failed to load: {routeLoading.LastError}");
+                await Frames(1);
+            }
+            if (!session.IsRideActive || session.CurrentRoute?.Id != mountainBike.Id ||
+                world.RouteGeometry is null || routeLoading.Visible)
+                throw new TimeoutException("The selected MTB route did not become playable before the review deadline.");
             ShowRide(screen, hud); await Settle(1.5);
 
             var geometry = world.RouteGeometry ?? throw new InvalidOperationException("MTB visual route failed to load.");

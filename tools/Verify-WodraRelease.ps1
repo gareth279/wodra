@@ -1,12 +1,12 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$ZipPath,
-    [switch]$IncludeExperimentalRoutes
+    [switch]$IncludeAlphaRoutes
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'WodraBuiltInRoutePackages.ps1')
-$routeDefinitions = @(Get-WodraBuiltInRouteDefinitions -RepositoryRoot (Split-Path $PSScriptRoot -Parent) -IncludeExperimentalRoutes:$IncludeExperimentalRoutes)
+$routeDefinitions = @(Get-WodraBuiltInRouteDefinitions -RepositoryRoot (Split-Path $PSScriptRoot -Parent) -IncludeAlphaRoutes:$IncludeAlphaRoutes)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $ZipPath = [System.IO.Path]::GetFullPath($ZipPath)
@@ -117,6 +117,39 @@ try {
                 $route.discipline -ne 'MountainBike' -or @($route.surfaceSegments).Count -lt 1 -or
                 $route.sourceAttribution -notlike 'Fictional Wodra-authored*')) {
             throw 'Packaged fictional XC route is missing loop, MountainBike, authored-surface, or provenance metadata.'
+        }
+        if ($routeId -eq 'pine-hill-test') {
+            if ($route.routeType -ne 'loop' -or $route.environment -ne 'Road' -or $route.discipline -ne 'Road' -or
+                $route.points[-1].distanceMeters -lt 1310 -or $route.points[-1].distanceMeters -gt 1340 -or
+                $route.totalAscentMeters -lt 15 -or $route.totalAscentMeters -gt 50) {
+                throw 'Packaged Pine Hill route is missing its production road-loop metadata, distance, or elevation profile.'
+            }
+            if ($manifestRoute.IsExperimental) { throw 'Packaged Pine Hill route is still marked experimental.' }
+            $assetManifestName = "Routes/$routeId/assets-manifest.json"
+            if (-not $entries.ContainsKey($assetManifestName)) { throw 'Pine Hill package is missing its runtime asset manifest.' }
+            $assetManifestReader = [System.IO.StreamReader]::new($entries[$assetManifestName].Open())
+            try { $assetManifest = $assetManifestReader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop }
+            catch { throw 'Pine Hill runtime asset manifest is not valid JSON.' }
+            finally { $assetManifestReader.Dispose() }
+            $expectedAssets = @(
+                'Assets/World/PineHill/PineHillGiveWayIntersection.glb',
+                'Assets/World/PineHill/PineHillMatureBroadleaf.glb',
+                'Assets/World/PineHill/PineHillGiveWayIntersection_PineHillWeatheredFence_4k.jpg'
+            )
+            if ($assetManifest.RouteId -ne $routeId -or $assetManifest.IsExperimental -or
+                (@($assetManifest.Assets | ForEach-Object { [string]$_.Path } | Sort-Object) -join '|') -ne
+                (@($expectedAssets | Sort-Object) -join '|')) {
+                throw 'Pine Hill runtime asset manifest does not describe its production route assets.'
+            }
+            foreach ($asset in $assetManifest.Assets) {
+                $assetEntryName = "Routes/$routeId/runtime-assets/$($asset.Path)"
+                if (-not $entries.ContainsKey($assetEntryName)) { throw "Release archive is missing Pine Hill runtime asset: $assetEntryName" }
+                $assetStream = $entries[$assetEntryName].Open()
+                try { $assetHash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($assetStream)).ToLowerInvariant() }
+                finally { $assetStream.Dispose() }
+                if ($assetHash -ne [string]$asset.Sha256) { throw "Pine Hill runtime asset hash mismatch: $($asset.Path)" }
+            }
+            Remove-Variable assetManifest
         }
 
         $actualFingerprint = Get-WodraRouteGeometryFingerprint -Route $route

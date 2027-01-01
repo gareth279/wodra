@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 
 /// <summary>Samples the rendered terrain triangles so generated vegetation follows local elevation and slope.</summary>
@@ -13,15 +15,47 @@ public sealed class VegetationTerrainSampler
 
     private readonly record struct Triangle(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal);
 
-    public VegetationTerrainSampler(Node3D routeRoot)
+    public VegetationTerrainSampler(Node3D routeRoot, bool initialize = true)
     {
         _routeRoot = routeRoot;
-        foreach (var layer in routeRoot.GetChildren().OfType<Node3D>().Where(child => child is TerrainLayer))
+        if (initialize) Initialize();
+    }
+
+    public async Task InitializeAsync(Func<Task>? yieldBetweenBatches = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var layer in _routeRoot.GetChildren().OfType<Node3D>().Where(child => child is TerrainLayer))
+        foreach (var mesh in layer.GetChildren().OfType<MeshInstance3D>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AddMesh(_terrain, mesh);
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
+        }
+        foreach (var mesh in _routeRoot.GetChildren().OfType<MeshInstance3D>()
+                     .Where(item => item.Name == "Ground"))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AddMesh(_fallback, mesh);
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
+        }
+        foreach (var layer in _routeRoot.GetChildren().OfType<Node3D>().Where(child => child is VegetationLayer))
+        foreach (var mesh in layer.GetChildren().OfType<MeshInstance3D>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            AddMesh(_fallback, mesh);
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
+        }
+    }
+
+    private void Initialize()
+    {
+        foreach (var layer in _routeRoot.GetChildren().OfType<Node3D>().Where(child => child is TerrainLayer))
             foreach (var mesh in layer.GetChildren().OfType<MeshInstance3D>()) AddMesh(_terrain, mesh);
-        foreach (var mesh in routeRoot.GetChildren().OfType<MeshInstance3D>()
+        foreach (var mesh in _routeRoot.GetChildren().OfType<MeshInstance3D>()
                      .Where(item => item.Name == "Ground"))
             AddMesh(_fallback, mesh);
-        foreach (var layer in routeRoot.GetChildren().OfType<Node3D>().Where(child => child is VegetationLayer))
+        foreach (var layer in _routeRoot.GetChildren().OfType<Node3D>().Where(child => child is VegetationLayer))
             foreach (var mesh in layer.GetChildren().OfType<MeshInstance3D>()) AddMesh(_fallback, mesh);
     }
 

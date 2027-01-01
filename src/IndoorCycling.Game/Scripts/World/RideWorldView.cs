@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Godot;
 using IndoorCycling.Core.Models;
 using IndoorCycling.Core.Simulation;
@@ -72,6 +74,7 @@ public partial class RideWorldView : Node3D
     [Export] public int AiRiderMaximumCount { get; set; } = AiRiderPopulation.DefaultMaximumCount;
     [Export] public int AiRiderRandomSeed { get; set; } = AiRiderPopulation.DefaultSeed;
     private RideSessionNode _session = default!;
+    private RouteLoadingScreenController? _routeLoadingScreen;
     private RouteDefinition? _loadedRoute;
     private CyclistVisualStyle _activeRiderVisualStyle = CyclistVisualStyle.Road;
     private VisualRoute? _geometry;
@@ -177,6 +180,7 @@ public partial class RideWorldView : Node3D
     {
 		if (GameBootstrap.UserDataIsolationRejected || GameBootstrap.PackagedXcAssetsSmokeMode) return;
         _session = GetNode<RideSessionNode>("../RideSessionNode");
+        _routeLoadingScreen = GetNodeOrNull<RouteLoadingScreenController>("../RouteLoadingScreen");
         _rideMenuPanel = GetNodeOrNull<RideMenuPanelController>("../RideMenuPanel");
         _hudController = GetNodeOrNull<HudController>("../HudController");
         _deviceConnectionPanel = GetNodeOrNull<DeviceConnectionPanelController>("../DeviceConnectionPanel");
@@ -521,7 +525,11 @@ public partial class RideWorldView : Node3D
             if (_wasActive)
             {
                 SaveChallengeAttempt();
-                _routeLoadAttempt.Reset();
+                // A new route can begin loading before this idle frame runs
+                // after the previous ride exits. Keep that attempt intact;
+                // PrepareRouteAsync owns its completion and cancellation cleanup.
+                if (_routeLoadAttempt.State != RouteWorldLoadState.Loading)
+                    _routeLoadAttempt.Reset();
                 _steering.Reset();
                 _steerLeftHeld = _steerRightHeld = false;
                 ClearPacer();
@@ -531,49 +539,13 @@ public partial class RideWorldView : Node3D
             return;
         }
         var rideJustActivated = !_wasActive;
-        if (_routeLoadAttempt.TryBegin(_session.CurrentRoute))
+        if (_routeLoadAttempt.State == RouteWorldLoadState.NotStarted ||
+            (_routeLoadAttempt.State == RouteWorldLoadState.Loaded && !ReferenceEquals(_loadedRoute, _session.CurrentRoute)))
         {
-            _wasActive = true;
-            var timer = Stopwatch.StartNew();
-            try
-            {
-                LoadRoute(_session.CurrentRoute);
-                _routeLoadAttempt.MarkLoaded(_session.CurrentRoute);
-                _camera.ResetFollow();
-                timer.Stop();
-                GameLogger.Log("visual_route_load_timing", new
-                {
-                    routeId = _session.CurrentRoute.Id,
-                    state = _routeLoadAttempt.State.ToString(),
-                    totalMilliseconds = timer.Elapsed.TotalMilliseconds,
-                    buildings = _buildingLayer?.BuildingsLoaded ?? 0,
-                    buildingTriangles = _buildingLayer?.TriangleCount ?? 0,
-                    backgroundStreets = _backgroundStreetLayer?.LoadedStreetCount ?? 0,
-                    backgroundStreetTriangles = _backgroundStreetLayer?.TriangleCount ?? 0,
-                    terrainTriangles = _terrainLayer?.TerrainTriangleCount ?? 0
-                });
-            }
-            catch (Exception ex)
-            {
-                timer.Stop();
-                _routeLoadAttempt.MarkFailed(_session.CurrentRoute, ex.Message);
-                CleanupFailedRouteLoad();
-                var message = $"Could not load the world for { _session.CurrentRoute.Name } ({_session.CurrentRoute.Id}): {ex.Message}";
-                // Include the original stack in the Godot process log so hosted
-                // route reviews preserve the failing subsystem and source line.
-                GD.PushError($"[WorldLoad] {message}\n{ex}");
-                GameLogger.Log("visual_route_load_failed", new
-                {
-                    routeId = _session.CurrentRoute.Id,
-                    exception = ex.ToString(),
-                    totalMilliseconds = timer.Elapsed.TotalMilliseconds
-                });
-                Hide();
-                _camera.Current = false;
-                _ = _session.StopRideAfterWorldLoadFailureAsync(message);
-                return;
-            }
+            LoadActiveRideWorldAsync(_session.CurrentRoute);
+            return;
         }
+        if (_routeLoadAttempt.State == RouteWorldLoadState.Loading) return;
         if (_routeLoadAttempt.State == RouteWorldLoadState.Failed)
         {
             Hide();
@@ -1337,9 +1309,99 @@ public partial class RideWorldView : Node3D
         ? System.Numerics.Vector3.Distance(value.WorldPosition,
             new System.Numerics.Vector3(_rider.GlobalPosition.X, _rider.GlobalPosition.Y, _rider.GlobalPosition.Z)) : null;
 
-    private void LoadRoute(RouteDefinition route)
+    public async Task PrepareRouteAsync(RouteDefinition route, RouteLoadingScreenController? loading,
+        CancellationToken cancellationToken)
     {
+        if (_routeLoadAttempt.State == RouteWorldLoadState.Loaded && ReferenceEquals(_loadedRoute, route)) return;
+        if (_routeLoadAttempt.State == RouteWorldLoadState.Failed) _routeLoadAttempt.Reset();
+        if (!_routeLoadAttempt.TryBegin(route))
+            throw new InvalidOperationException($"A route world load is already {_routeLoadAttempt.State.ToString().ToLowerInvariant()}.");
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            await LoadRouteAsync(route, loading, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _routeLoadAttempt.MarkLoaded(route);
+            _camera.ResetFollow();
+            timer.Stop();
+            GameLogger.Log("visual_route_load_timing", new
+            {
+                routeId = route.Id,
+                state = _routeLoadAttempt.State.ToString(),
+                totalMilliseconds = timer.Elapsed.TotalMilliseconds,
+                buildings = _buildingLayer?.BuildingsLoaded ?? 0,
+                buildingTriangles = _buildingLayer?.TriangleCount ?? 0,
+                backgroundStreets = _backgroundStreetLayer?.LoadedStreetCount ?? 0,
+                backgroundStreetTriangles = _backgroundStreetLayer?.TriangleCount ?? 0,
+                terrainTriangles = _terrainLayer?.TerrainTriangleCount ?? 0
+            });
+            GameLogger.Log("route_scene_ready", new { routeId = route.Id, routeName = route.Name,
+                readyAtUtc = DateTimeOffset.UtcNow, totalMilliseconds = timer.Elapsed.TotalMilliseconds });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            timer.Stop();
+            CleanupFailedRouteLoad();
+            _routeLoadAttempt.Reset();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            timer.Stop();
+            if (_routeLoadAttempt.State == RouteWorldLoadState.Loading) _routeLoadAttempt.MarkFailed(route, ex.Message);
+            CleanupFailedRouteLoad();
+            var message = $"Could not load the world for {route.Name} ({route.Id}): {ex.Message}";
+            GD.PushError($"[WorldLoad] {message}\n{ex}");
+            GameLogger.Log("visual_route_load_failed", new
+            {
+                routeId = route.Id,
+                exception = ex.ToString(),
+                totalMilliseconds = timer.Elapsed.TotalMilliseconds
+            });
+            throw;
+        }
+    }
+
+    public void CancelPreparedRouteLoad(RouteDefinition? route)
+    {
+        if (route is null) return;
+        if (_routeLoadAttempt.State is RouteWorldLoadState.Loading or RouteWorldLoadState.Loaded)
+        {
+            CleanupFailedRouteLoad();
+            _routeLoadAttempt.Reset();
+        }
+    }
+
+    private async void LoadActiveRideWorldAsync(RouteDefinition route)
+    {
+        try
+        {
+            await PrepareRouteAsync(route, _routeLoadingScreen, _routeLoadingScreen?.CancellationToken ?? CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            var message = $"Could not load the world for {route.Name} ({route.Id}): {ex.Message}";
+            Hide();
+            _camera.Current = false;
+            await _session.StopRideAfterWorldLoadFailureAsync(message);
+        }
+    }
+
+    private async Task YieldForLoadingFrameAsync(RouteLoadingScreenController? loading, string stage,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        loading?.SetStage(stage);
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    private async Task LoadRouteAsync(RouteDefinition route, RouteLoadingScreenController? loading,
+        CancellationToken cancellationToken)
+    {
+        await YieldForLoadingFrameAsync(loading, "Preparing the rider model", cancellationToken);
         ConfigurePlayerRider(route);
+        await YieldForLoadingFrameAsync(loading, "Preparing route rider actors", cancellationToken);
         ResetWorldPresentation();
         _automaticTrailCompletionRequested = false;
         _steering.Reset(route.ResolvedDefaultLateralOffsetMeters);
@@ -1378,15 +1440,17 @@ public partial class RideWorldView : Node3D
         AddChild(_remoteVisualRoot);
         for (var i = 0; i < _aiPopulation.Controllers.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var controller = _aiPopulation.Controllers[i];
             var aiVisual = new CyclistVisual { Name = $"AiCyclist{i + 1:D2}_{controller.Profile.DisplayName}" };
             aiVisual.Build(i + 1, CyclistVisualStyle.Legacy);
             _aiVisualRoot.AddChild(aiVisual);
             _riderVisuals[controller.RiderId] = aiVisual;
+            await YieldForLoadingFrameAsync(loading, "Adding AI riders", cancellationToken);
         }
         if (route.Capabilities.SupportsPacer &&
             PacerEffortPresets.Find(GameBootstrap.Settings.PacerPresetId) is { } selectedPacer)
-            CreatePacers(selectedPacer);
+            await CreatePacersDuringRouteLoadAsync(selectedPacer, loading, cancellationToken);
         if (_routeRoot is not null)
         {
             RemoveChild(_routeRoot);
@@ -1401,6 +1465,7 @@ public partial class RideWorldView : Node3D
         var groundPlaneY = _geometry.GroundPlaneY;
         _routeRoot = new Node3D { Name = "RouteGeometry" };
         AddChild(_routeRoot);
+        await YieldForLoadingFrameAsync(loading, "Building the road and terrain", cancellationToken);
         if (route.Environment == RouteEnvironment.Raceway)
         {
             // Workout-only mapped local geometry: flat, non-geographic scenery with no route features or traffic.
@@ -1468,14 +1533,15 @@ public partial class RideWorldView : Node3D
                     _routeRoot.AddChild(ProceduralRoad.BuildRibbon(_geometry, 0.12f, 0.02f, Colors.White, offset));
             }
         }
+        await YieldForLoadingFrameAsync(loading, "Loading route scenery data", cancellationToken);
         var assembly = typeof(RouteCatalog).Assembly;
         var resourcePrefix = $"Wodra.GameData.Routes.{route.Id}.";
         RouteBackgroundStreetData? backgroundStreetData = null;
         try
         {
             if (environmentPolicy.SupportsUrbanStreetScenery)
-                backgroundStreetData = RouteBackgroundStreetDataLoader.TryLoadEmbedded(assembly,
-                resourcePrefix + "streets.json", route.Id);
+                backgroundStreetData = await Task.Run(() => RouteBackgroundStreetDataLoader.TryLoadEmbedded(assembly,
+                    resourcePrefix + "streets.json", route.Id));
         }
         catch (Exception ex)
         {
@@ -1510,8 +1576,9 @@ public partial class RideWorldView : Node3D
         _environmentBackdropLayer = null;
         _routeSceneLayer = null;
         RouteVegetationData? vegetationData = null;
-        var environmentProfile = RouteTerrainDataLoader.TryLoadEmbedded(assembly,
-            resourcePrefix + "environment-backdrop.json", route.Id);
+        IReadOnlyList<RouteBuildingData> buildings = [];
+        var environmentProfile = await Task.Run(() => RouteTerrainDataLoader.TryLoadEmbedded(assembly,
+            resourcePrefix + "environment-backdrop.json", route.Id));
         var hasRegionalLandscapeProfile = environmentProfile?.BiomeProfile is ("woodland" or "dryland")
             && environmentProfile.PilotSectionStartMeters is not null
             && environmentProfile.PilotSectionEndMeters is not null;
@@ -1535,14 +1602,17 @@ public partial class RideWorldView : Node3D
             }
             if (roadCorridor is not null && terrainRoads.Length > 0)
                 roadCorridor.AddBackgroundRoads(terrainRoads);
+            var terrainData = await Task.Run(() => RouteTerrainDataLoader.TryLoadEmbedded(assembly,
+                resourcePrefix + "terrain.json", route.Id));
             var terrain = new TerrainLayer { Name = "LINZTerrain" };
-            if (terrain.Configure(_geometry, resourcePrefix + "terrain.json", route.Id, terrainRoads,
-                    route.Discipline))
+            if (await terrain.ConfigureAsync(_geometry, terrainData, terrainRoads,
+                    route.Discipline, () => YieldForLoadingFrameAsync(loading, "Building terrain chunks", cancellationToken)))
             {
                 _terrainLayer = terrain;
                 _routeRoot.AddChild(terrain);
                 _terrainLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
             }
+            await YieldForLoadingFrameAsync(loading, "Building route landmarks and buildings", cancellationToken);
             var environmentBackdrop = new EnvironmentBackdropLayer { Name = "EnvironmentBackdrop" };
             if (environmentBackdrop.Configure(_geometry, resourcePrefix + "environment-backdrop.json", route.Id,
                     _terrainLayer?.CoverageRadiusMeters ?? 0))
@@ -1562,13 +1632,12 @@ public partial class RideWorldView : Node3D
             RouteSceneData? authoredScene = null;
             var sceneResource = resourcePrefix + "observations.json";
             if (RoutePackageFiles.Exists(assembly, sceneResource, route.Id))
-                authoredScene = RouteSceneDataLoader.Load(assembly, sceneResource, route.Id, route.DistanceMeters);
-            IReadOnlyList<RouteBuildingData> buildings = [];
+                authoredScene = await Task.Run(() => RouteSceneDataLoader.Load(assembly, sceneResource, route.Id, route.DistanceMeters));
             var buildingResource = resourcePrefix + "buildings.json";
             if (environmentPolicy.SupportsUrbanStreetScenery
                 && RoutePackageFiles.Exists(assembly, buildingResource, route.Id))
             {
-                buildings = RouteBuildingDataLoader.LoadEmbedded(assembly, buildingResource, route.Id);
+                buildings = await Task.Run(() => RouteBuildingDataLoader.LoadEmbedded(assembly, buildingResource, route.Id));
 #if DEBUG
                 _debugBuildings = buildings;
 #endif
@@ -1577,23 +1646,25 @@ public partial class RideWorldView : Node3D
                         (float)(buildings.Min(item => item.BaseElevationMeters!.Value - originElevation) - VisualRoute.GroundClearanceMeters));
                 _buildingLayer = new BuildingLayer { Name = "RouteBuildings" };
                 _routeRoot.AddChild(_buildingLayer);
-                _buildingLayer.Configure(_geometry, route, buildings, authoredScene?.BuildingStyles, roadCorridor);
+                await _buildingLayer.ConfigureAsync(_geometry, route, buildings, authoredScene?.BuildingStyles,
+                    roadCorridor, () => YieldForLoadingFrameAsync(loading, "Building route buildings", cancellationToken));
                 _buildingLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
             }
             var landmarkResource = resourcePrefix + "landmarks.json";
             if (environmentPolicy.SupportsUrbanStreetScenery
                 && RoutePackageFiles.Exists(assembly, landmarkResource, route.Id))
             {
-                var landmarks = RouteLandmarkDataLoader.LoadEmbedded(assembly, landmarkResource, route.Id);
+                var landmarks = await Task.Run(() => RouteLandmarkDataLoader.LoadEmbedded(assembly, landmarkResource, route.Id));
                 _landmarkLayer = new LandmarkLayer { Name = "RouteLandmarks" };
                 _routeRoot.AddChild(_landmarkLayer);
                 _landmarkLayer.Configure(_geometry, route, landmarks, buildings);
                 _landmarkLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
             }
+            await YieldForLoadingFrameAsync(loading, "Building route vegetation", cancellationToken);
             var vegetationResource = resourcePrefix + "vegetation.json";
             if (RoutePackageFiles.Exists(assembly, vegetationResource, route.Id))
             {
-                vegetationData = RouteVegetationDataLoader.LoadEmbedded(assembly, vegetationResource, route.Id);
+                vegetationData = await Task.Run(() => RouteVegetationDataLoader.LoadEmbedded(assembly, vegetationResource, route.Id));
 #if DEBUG
                 _debugVegetation = vegetationData;
 #endif
@@ -1615,8 +1686,10 @@ public partial class RideWorldView : Node3D
                         return ProceduralRoad.ToGodot(position);
                     }).ToArray() ?? [];
                 var authoredSceneDistances = authoredSceneAssets.Select(feature => feature.RouteChainageMeters).ToArray();
-                _vegetationLayer.Configure(_geometry, route, vegetationData, terrainRoads,
-                    authoredSceneCenters, authoredSceneDistances, roadCorridor);
+                await _vegetationLayer.ConfigureAsync(_geometry, route, vegetationData, terrainRoads,
+                    authoredSceneCenters, authoredSceneDistances, roadCorridor,
+                    () => YieldForLoadingFrameAsync(loading, "Placing trees and ground cover", cancellationToken),
+                    cancellationToken);
                 _vegetationLayer.SetGraphicsQuality(GameBootstrap.Settings.GraphicsQuality,
                     _session.CurrentRideState.DistanceMeters);
                 _vegetationLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
@@ -1625,7 +1698,7 @@ public partial class RideWorldView : Node3D
             if (environmentPolicy.SupportsUrbanStreetScenery
                 && RoutePackageFiles.Exists(assembly, furnitureResource, route.Id))
             {
-                var furniture = RouteStreetFurnitureDataLoader.LoadEmbedded(assembly, furnitureResource, route.Id);
+                var furniture = await Task.Run(() => RouteStreetFurnitureDataLoader.LoadEmbedded(assembly, furnitureResource, route.Id));
                 _streetFurnitureLayer = new StreetFurnitureLayer { Name = "RouteStreetFurniture" };
                 _routeRoot.AddChild(_streetFurnitureLayer);
                 _streetFurnitureLayer.Configure(_geometry, route, furniture, roadCorridor);
@@ -1639,9 +1712,11 @@ public partial class RideWorldView : Node3D
             {
                 try
                 {
+                    await YieldForLoadingFrameAsync(loading, "Building mapped streets and traffic", cancellationToken);
                     _backgroundStreetLayer=new BackgroundStreetLayer{Name="BackgroundStreets"};
                     _routeRoot.AddChild(_backgroundStreetLayer);
-                    _backgroundStreetLayer.Configure(_geometry,streets,routeSpatialIndex);
+                    await _backgroundStreetLayer.ConfigureAsync(_geometry, streets, routeSpatialIndex,
+                        () => YieldForLoadingFrameAsync(loading, "Building mapped street sections", cancellationToken));
                     _backgroundStreetLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
                     _ambientActorManager = new AmbientActorManager { Name = "AmbientActors", RandomSeed = AmbientActorTuning.DefaultSeed };
                     _routeRoot.AddChild(_ambientActorManager);
@@ -1666,9 +1741,10 @@ public partial class RideWorldView : Node3D
             }
             if (authoredScene is { Features.Count: > 0 })
             {
+                await YieldForLoadingFrameAsync(loading, "Applying authored route scenery", cancellationToken);
                 _routeSceneLayer = new RouteSceneLayer { Name = "VideoAuthoredScene" };
                 _routeRoot.AddChild(_routeSceneLayer);
-                _routeSceneLayer.Configure(_geometry, authoredScene, roadCorridor);
+                _routeSceneLayer.Configure(_geometry, authoredScene, roadCorridor, terrainData);
                 _routeSceneLayer.UpdateForRideDistance(_session.CurrentRideState.DistanceMeters);
                 GD.Print($"Video-authored route scene: route={route.Id} observations={_routeSceneLayer.FeaturesRendered} " +
                     $"visible={_routeSceneLayer.VisibleFeatureCount} " +
@@ -1688,7 +1764,7 @@ public partial class RideWorldView : Node3D
                 Mesh = new PlaneMesh { Size = new Vector2(maxX - minX + 400, maxZ - minZ + 400) },
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.22f, 0.36f, 0.18f), Roughness = 1 }
             });
-        RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot, GameBootstrap.Settings.GraphicsQuality, route);
+        await YieldForLoadingFrameAsync(loading, "Applying shared route scenery", cancellationToken);
         if (RouteSceneryLayer.Supports(route))
         {
             _productionSceneryLayer = new RouteSceneryLayer(this, route,
@@ -1696,9 +1772,14 @@ public partial class RideWorldView : Node3D
                 sectionStartMeters: hasRegionalLandscapeProfile ? environmentProfile!.PilotSectionStartMeters : null,
                 sectionEndMeters: hasRegionalLandscapeProfile ? environmentProfile!.PilotSectionEndMeters : null,
                 vegetationData: vegetationData, useLandscapeField: useLandscapeField,
-                biomeProfile: hasRegionalLandscapeProfile ? environmentProfile!.BiomeProfile : null);
-            _productionSceneryLayer.Apply();
+                biomeProfile: hasRegionalLandscapeProfile ? environmentProfile!.BiomeProfile : null,
+                backgroundStreetData: backgroundStreetData, buildingData: buildings);
+            await _productionSceneryLayer.ApplyAsync(
+                () => YieldForLoadingFrameAsync(loading, "Applying shared route scenery", cancellationToken),
+                cancellationToken);
         }
+        else RouteSceneryLayer.ApplySharedSurfaceMaterials(_routeRoot,
+            GameBootstrap.Settings.GraphicsQuality, route);
         GameLogger.Log("visual_route_loaded", new
         {
             route.Id, route.DistanceMeters, samples = _geometry.Samples.Count,
@@ -1842,32 +1923,54 @@ public partial class RideWorldView : Node3D
     {
         if (_aiVisualRoot is null) return;
         foreach (var preset in PacerEffortPresets.All)
+            AddPacer(preset);
+        SelectPacer(selected);
+    }
+
+    private async Task CreatePacersDuringRouteLoadAsync(PacerEffortPreset selected,
+        RouteLoadingScreenController? loading, CancellationToken cancellationToken)
+    {
+        if (_aiVisualRoot is null) return;
+        foreach (var preset in PacerEffortPresets.All)
         {
-            var controller = new PacerRiderController(preset);
-            var visual = new CyclistVisual { Name = $"OfflinePacer_{preset.Id}" };
-            visual.Build(4 + _pacers.Count, CyclistVisualStyle.Legacy);
-            var material = new StandardMaterial3D
-            {
-                AlbedoTexture = GD.Load<Texture2D>(PacerEffortPreset.CatTexturePath(preset.Id)),
-                AlbedoColor = PacerMarkerColor(preset.Id),
-                BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
-            var marker = new MeshInstance3D
-            {
-                Name = "PacerCatMarker", Mesh = new QuadMesh { Size = new Vector2(.6f, .6f) },
-                MaterialOverride = material, Position = new Vector3(0, 2.25f, 0),
-                VisibilityRangeEnd = 150, VisibilityRangeEndMargin = 20
-            };
-            visual.AddChild(marker);
-            _aiVisualRoot.AddChild(visual);
-            _pacers.Add(preset.Id, controller);
-            _pacerVisuals.Add(preset.Id, visual);
-            _pacerMarkers.Add(preset.Id, marker);
-            _riderVisuals[controller.RiderId] = visual;
+            cancellationToken.ThrowIfCancellationRequested();
+            AddPacer(preset);
+            await YieldForLoadingFrameAsync(loading, "Adding pacer riders", cancellationToken);
         }
+        SelectPacer(selected);
+    }
+
+    private void AddPacer(PacerEffortPreset preset)
+    {
+        if (_aiVisualRoot is null) return;
+        var controller = new PacerRiderController(preset);
+        var visual = new CyclistVisual { Name = $"OfflinePacer_{preset.Id}" };
+        visual.Build(4 + _pacers.Count, CyclistVisualStyle.Legacy);
+        var material = new StandardMaterial3D
+        {
+            AlbedoTexture = GD.Load<Texture2D>(PacerEffortPreset.CatTexturePath(preset.Id)),
+            AlbedoColor = PacerMarkerColor(preset.Id),
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+        var marker = new MeshInstance3D
+        {
+            Name = "PacerCatMarker", Mesh = new QuadMesh { Size = new Vector2(.6f, .6f) },
+            MaterialOverride = material, Position = new Vector3(0, 2.25f, 0),
+            VisibilityRangeEnd = 150, VisibilityRangeEndMargin = 20
+        };
+        visual.AddChild(marker);
+        _aiVisualRoot.AddChild(visual);
+        _pacers.Add(preset.Id, controller);
+        _pacerVisuals.Add(preset.Id, visual);
+        _pacerMarkers.Add(preset.Id, marker);
+        _riderVisuals[controller.RiderId] = visual;
+    }
+
+    private void SelectPacer(PacerEffortPreset selected)
+    {
         _pacerController = _pacers[selected.Id];
         _pacerVisual = _pacerVisuals[selected.Id];
         _pacerMarker = _pacerMarkers[selected.Id];

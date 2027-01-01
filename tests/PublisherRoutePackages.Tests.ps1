@@ -6,7 +6,7 @@ $temporaryRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('WodraBuiltInRoute
 $routeRoot = Join-Path $temporaryRoot 'Routes'
 $releaseRoot = Join-Path $temporaryRoot 'release'
 $zipPath = Join-Path $temporaryRoot 'fixture.zip'
-$experimentalZipPath = Join-Path $temporaryRoot 'experimental-fixture.zip'
+$alphaZipPath = Join-Path $temporaryRoot 'alpha-fixture.zip'
 New-Item -ItemType Directory -Path $temporaryRoot, $releaseRoot | Out-Null
 try {
     $manifest = Write-WodraBuiltInRouteBundle -RepositoryRoot $repositoryRoot -DestinationRoot $routeRoot -Version '0.1.0-alpha.70'
@@ -41,29 +41,30 @@ try {
     if ((@($manifest.Routes | ForEach-Object Id) -join '|') -ne ($stableRouteIds -join '|')) {
         throw 'The default package route set must exactly match the explicit Stable route allowlist.'
     }
-    $experimentalRoot = Join-Path $temporaryRoot 'ExperimentalRoutes'
-    $experimental = Write-WodraBuiltInRouteBundle -RepositoryRoot $repositoryRoot -DestinationRoot $experimentalRoot -Version '0.1.0-alpha.70' -IncludeExperimentalRoutes
-    $pine = @($experimental.Routes | Where-Object Id -eq 'pine-hill-test')[0]
-    if ($experimental.Routes.Count -ne 8 -or $null -eq $pine -or -not $pine.IsExperimental) {
-        throw 'Opt-in bundle must add exactly one explicitly experimental Pine Hill route to the seven-route built-in bundle.'
+    $alphaRoot = Join-Path $temporaryRoot 'AlphaRoutes'
+    $alpha = Write-WodraBuiltInRouteBundle -RepositoryRoot $repositoryRoot -DestinationRoot $alphaRoot -Version '0.1.0-alpha.70' -IncludeAlphaRoutes
+    $pine = @($alpha.Routes | Where-Object Id -eq 'pine-hill-test')[0]
+    if ($alpha.Routes.Count -ne 8 -or $null -eq $pine -or $pine.IsExperimental) {
+        throw 'Alpha bundle must add Pine Hill as a production route to the seven-route Stable bundle.'
     }
     if (@($pine.Files | Where-Object Path -eq 'assets-manifest.json').Count -ne 1) {
-        throw 'The experimental Pine package manifest must include the authored asset manifest checksum.'
+        throw 'The Pine package manifest must include the authored asset manifest checksum.'
     }
-    $pineDirectory = Join-Path $experimentalRoot 'pine-hill-test'
+    $pineDirectory = Join-Path $alphaRoot 'pine-hill-test'
     foreach ($required in @('pine-hill-test.observations.json', 'pine-hill-test.route-points.json', 'ATTRIBUTION.md', 'assets-manifest.json',
             'runtime-assets/Assets/World/PineHill/PineHillGiveWayIntersection.glb',
             'runtime-assets/Assets/World/PineHill/PineHillMatureBroadleaf.glb',
             'runtime-assets/Assets/World/PineHill/PineHillGiveWayIntersection_PineHillWeatheredFence_4k.jpg')) {
         if (-not (Test-Path -LiteralPath (Join-Path $pineDirectory ($required -replace '/', '\')) -PathType Leaf)) {
-            throw "Experimental Pine Hill package is missing $required."
+            throw "Alpha Pine Hill package is missing $required."
         }
     }
     $pineFiles = @(Get-ChildItem -LiteralPath $pineDirectory -File -Recurse | Select-Object -ExpandProperty Name)
     if ($pineFiles | Where-Object { $_ -match '\.(mp4|mov|gpx|fit)$' -or $_ -match 'frame_\d+' }) {
-        throw 'Experimental package contains private source footage, GPS, or extracted frames.'
+        throw 'Pine Hill package contains private source footage, GPS, or extracted frames.'
     }
     $assetManifest = Get-Content -LiteralPath (Join-Path $pineDirectory 'assets-manifest.json') -Raw | ConvertFrom-Json
+    if ($assetManifest.IsExperimental) { throw 'Pine Hill assets are still marked experimental in the Alpha bundle.' }
     foreach ($asset in $assetManifest.Assets) {
         $assetPath = Join-Path $pineDirectory ('runtime-assets/' + $asset.Path -replace '/', '\')
         if ((Get-FileHash -LiteralPath $assetPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $asset.Sha256) {
@@ -169,11 +170,11 @@ try {
     & (Join-Path $repositoryRoot 'tools\Verify-WodraRelease.ps1') -ZipPath $zipPath
 
     Remove-Item -LiteralPath (Join-Path $releaseRoot 'Routes') -Recurse -Force
-    Copy-Item -LiteralPath $experimentalRoot -Destination (Join-Path $releaseRoot 'Routes') -Recurse
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($releaseRoot, $experimentalZipPath)
+    Copy-Item -LiteralPath $alphaRoot -Destination (Join-Path $releaseRoot 'Routes') -Recurse
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($releaseRoot, $alphaZipPath)
 
-    & (Join-Path $repositoryRoot 'tools\Verify-WodraRelease.ps1') -ZipPath $experimentalZipPath -IncludeExperimentalRoutes
-    Write-Host 'PASS: release verifier accepts standard and opt-in route packages, including routeId-based observation sidecars.'
+    & (Join-Path $repositoryRoot 'tools\Verify-WodraRelease.ps1') -ZipPath $alphaZipPath -IncludeAlphaRoutes
+    Write-Host 'PASS: release verifier accepts Stable and Alpha route packages, including production Pine Hill assets.'
 }
 finally {
     if (Test-Path -LiteralPath $temporaryRoot) { Remove-Item -LiteralPath $temporaryRoot -Recurse -Force }

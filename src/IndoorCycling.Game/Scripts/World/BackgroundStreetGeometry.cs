@@ -41,6 +41,32 @@ public static class BackgroundStreetGeometry
         private readonly Dictionary<(int X, int Z), List<Segment>> _cells = [];
         private readonly Segment[] _segments;
 
+        /// <summary>Reusable per-thread de-duplication buffer for dense spatial queries.</summary>
+        public sealed class NearestQueryScratch
+        {
+            private readonly int[] _visitedGeneration;
+            private int _generation;
+
+            internal NearestQueryScratch(int segmentCount) => _visitedGeneration = new int[segmentCount];
+
+            internal void BeginQuery()
+            {
+                if (_generation == int.MaxValue)
+                {
+                    Array.Clear(_visitedGeneration);
+                    _generation = 1;
+                }
+                else _generation++;
+            }
+
+            internal bool MarkVisited(int segmentIndex)
+            {
+                if (_visitedGeneration[segmentIndex] == _generation) return false;
+                _visitedGeneration[segmentIndex] = _generation;
+                return true;
+            }
+        }
+
         public RouteSegmentSpatialIndex(IReadOnlyList<VisualRouteSample> samples)
         {
             if (samples.Count < 2) throw new ArgumentException("At least two route samples are required.", nameof(samples));
@@ -62,9 +88,16 @@ public static class BackgroundStreetGeometry
         }
 
         public (Vector3 Position, double DistanceMeters, Vector2 Direction, float DistanceSquared) Nearest(Vector3 point)
+            => Nearest(point, CreateNearestQueryScratch());
+
+        public NearestQueryScratch CreateNearestQueryScratch() => new(_segments.Length);
+
+        public (Vector3 Position, double DistanceMeters, Vector2 Direction, float DistanceSquared) Nearest(
+            Vector3 point, NearestQueryScratch scratch)
         {
+            ArgumentNullException.ThrowIfNull(scratch);
+            scratch.BeginQuery();
             var centerX = Cell(point.X); var centerZ = Cell(point.Z);
-            var considered = new HashSet<int>();
             var bestDistance = float.PositiveInfinity;
             var best = (_segments[0].A, _segments[0].DistanceA, Vector2.Zero, float.PositiveInfinity);
             for (var radius = 0; ; radius++)
@@ -77,7 +110,7 @@ public static class BackgroundStreetGeometry
                     if (!_cells.TryGetValue((x, z), out var entries)) continue;
                     foreach (var segment in entries)
                     {
-                        if (!considered.Add(segment.Index)) continue;
+                        if (!scratch.MarkVisited(segment.Index)) continue;
                         var edge = new Vector2(segment.B.X - segment.A.X, segment.B.Z - segment.A.Z);
                         var lengthSquared = edge.LengthSquared();
                         var t = lengthSquared > 1e-8f

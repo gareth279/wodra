@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using NVector3 = System.Numerics.Vector3;
 
@@ -31,6 +32,11 @@ public partial class BackgroundStreetLayer : Node3D
 
     public void Configure(VisualRoute route,RouteBackgroundStreetData data,
         BackgroundStreetGeometry.RouteSegmentSpatialIndex? spatialIndex = null)
+        => ConfigureAsync(route, data, spatialIndex).GetAwaiter().GetResult();
+
+    public async Task ConfigureAsync(VisualRoute route, RouteBackgroundStreetData data,
+        BackgroundStreetGeometry.RouteSegmentSpatialIndex? spatialIndex = null,
+        Func<Task>? yieldBetweenBatches = null)
     {
         spatialIndex ??= new BackgroundStreetGeometry.RouteSegmentSpatialIndex(route.Samples);
         var timer=Stopwatch.StartNew();_routeLength=route.LengthMeters;LoadedStreetCount=data.Streets.Count;
@@ -39,8 +45,12 @@ public partial class BackgroundStreetLayer : Node3D
             => surfaces.GetOrAdd(index,color,static()=>new SurfaceBucket());
         int ChunkAt(double distance)=>BackgroundStreetGeometry.RouteChunkIndex(distance,_routeLength,ChunkMeters);
 
+        var processedStreets = 0;
+        var processedQuads = 0;
         foreach(var street in data.Streets)
         {
+            if (yieldBetweenBatches is not null && ++processedStreets % 8 == 0)
+                await yieldBetweenBatches();
             var original=BackgroundStreetGeometry.ConvertPoints(route,street.Points);
             var connected=BackgroundStreetGeometry.ConnectRouteEnds(original,route.Samples,spatialIndex:spatialIndex);
             var quads=BackgroundStreetGeometry.BuildRibbon(connected.Points,(float)street.WidthMeters);
@@ -48,6 +58,8 @@ public partial class BackgroundStreetLayer : Node3D
             var color=ClassMaterial(street.Highway);
             foreach(var q in quads)
             {
+                if (yieldBetweenBatches is not null && (++processedQuads & 63) == 0)
+                    await yieldBetweenBatches();
                 // A short OSM way can duplicate part of the selected cycling route even
                 // when its bundle-level overlap filter misses the local alignment. Do not
                 // let its differently classified asphalt or end cap cover route markings.
@@ -81,6 +93,7 @@ public partial class BackgroundStreetLayer : Node3D
             }
             var center=Math.Min(_routeLength-.01,group.Key*ChunkMeters+ChunkMeters/2);
             _chunks.Add(new Chunk(center,nodes));
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
         }
         timer.Stop();BuildMilliseconds=timer.ElapsedMilliseconds;
     }

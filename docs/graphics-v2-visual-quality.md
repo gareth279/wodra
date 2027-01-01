@@ -1,6 +1,6 @@
 # Wodra visual quality prototypes
 
-Two 450 m sections run in the production RideScreen on Godot 4.8. Pine Hill covers 85–535 m of the experimental residential loop. Signal Hill covers 35–485 m of the Big Easy climb. The strongest change is on Signal Hill, where trunks, low planting and exposed ground now describe the scale of the hillside. On Pine Hill the chipseal, kerb, berm, fence and window sill read as distinct surfaces from the saddle.
+Two 450 m sections run in the production RideScreen on Godot 4.8. Pine Hill covers 85–535 m of the residential loop. Signal Hill covers 35–485 m of the Big Easy climb. The strongest change is on Signal Hill, where trunks, low planting and exposed ground now describe the scale of the hillside. On Pine Hill the chipseal, kerb, berm, fence and window sill read as distinct surfaces from the saddle.
 
 | Route | Production | Prototype | In motion |
 | --- | --- | --- | --- |

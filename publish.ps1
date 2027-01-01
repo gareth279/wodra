@@ -11,7 +11,6 @@ param(
     [string]$ReleaseNotesPath,
     [string]$SourceAlphaTag,
     [switch]$SkipOfflineSmokeTest,
-    [switch]$IncludeExperimentalRoutes,
     [switch]$CreateGitHubDraft,
     [string]$GitHubTag
 )
@@ -315,7 +314,6 @@ try {
     $Version = $Version -replace '^v', ''
     Assert-WodraReleaseVersion -Channel $Channel -Version $Version
     $PackageVersion = $Version
-    if ($Channel -eq 'stable' -and $IncludeExperimentalRoutes) { throw 'Stable packages must not include experimental routes.' }
     if ($Channel -eq 'stable' -and $CreateGitHubDraft -and [string]::IsNullOrWhiteSpace($SourceAlphaTag)) {
         throw 'Stable draft creation requires -SourceAlphaTag so source provenance can be verified.'
     }
@@ -485,7 +483,8 @@ try {
         throw "Visual C++ redistribution notice was not found: $vcRedistList"
     }
 
-    $routePackages = @(Get-WodraBuiltInRouteDefinitions -RepositoryRoot $RepoDir -IncludeExperimentalRoutes:$IncludeExperimentalRoutes)
+    $includeAlphaRoutes = $Channel -eq 'alpha'
+    $routePackages = @(Get-WodraBuiltInRouteDefinitions -RepositoryRoot $RepoDir -IncludeAlphaRoutes:$includeAlphaRoutes)
     if ($Channel -eq 'stable') {
         $expectedStableRoutes = @(Get-WodraStableRouteIds)
         $actualStableRoutes = @($routePackages | ForEach-Object { $_.Id })
@@ -630,7 +629,7 @@ try {
     }
 
     $builtInRoot = Join-Path $PublishDirStage 'Routes'
-    [void](Write-WodraBuiltInRouteBundle -RepositoryRoot $RepoDir -DestinationRoot $builtInRoot -Version $PackageVersion -IncludeExperimentalRoutes:$IncludeExperimentalRoutes)
+    [void](Write-WodraBuiltInRouteBundle -RepositoryRoot $RepoDir -DestinationRoot $builtInRoot -Version $PackageVersion -IncludeAlphaRoutes:$includeAlphaRoutes)
 
     # Symbols are development artifacts and can expose local source paths.
     Get-ChildItem -LiteralPath $PublishDirStage -Filter '*.pdb' -File -Recurse | Remove-Item -Force
@@ -645,7 +644,7 @@ try {
     # recent native process and may still contain an unrelated exit code).
     try {
         $verifyArguments = @{ ZipPath = $ArchivePath }
-        if ($IncludeExperimentalRoutes) { $verifyArguments.IncludeExperimentalRoutes = $true }
+        if ($includeAlphaRoutes) { $verifyArguments.IncludeAlphaRoutes = $true }
         & (Join-Path $RepoDir 'tools\Verify-WodraRelease.ps1') @verifyArguments -ErrorAction Stop
     }
     catch {

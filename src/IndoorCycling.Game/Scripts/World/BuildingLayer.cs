@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 
 /// <summary>Static, batched OSM footprint extrusions in the canonical route-local world frame.</summary>
@@ -38,6 +39,11 @@ public partial class BuildingLayer : Node3D
 
     public void Configure(VisualRoute visualRoute, RouteDefinition route, IReadOnlyList<RouteBuildingData> buildings,
         IReadOnlyList<RouteSceneBuildingStyle>? authoredStyles = null, RoadCorridorGeometry? sharedCorridor = null)
+        => ConfigureAsync(visualRoute, route, buildings, authoredStyles, sharedCorridor).GetAwaiter().GetResult();
+
+    public async Task ConfigureAsync(VisualRoute visualRoute, RouteDefinition route, IReadOnlyList<RouteBuildingData> buildings,
+        IReadOnlyList<RouteSceneBuildingStyle>? authoredStyles = null, RoadCorridorGeometry? sharedCorridor = null,
+        Func<Task>? yieldBetweenBatches = null)
     {
         if (_chunks.Count > 0 || BuildingsLoaded > 0) throw new InvalidOperationException("Building layer is already configured.");
         var timer = Stopwatch.StartNew();
@@ -55,6 +61,7 @@ public partial class BuildingLayer : Node3D
         SharedMaterialCount = 5;
         var groups = buildings.GroupBy(item => Math.Clamp((int)(item.NearestRouteDistanceMeters / ChunkLengthMeters),
             0, Math.Max(0, (int)Math.Ceiling(_routeLengthMeters / ChunkLengthMeters) - 1))).OrderBy(group => group.Key);
+        var processedBuildings = 0;
         foreach (var group in groups)
         {
             var start = group.Key * ChunkLengthMeters;
@@ -68,6 +75,8 @@ public partial class BuildingLayer : Node3D
             var buildingCount = 0;
             foreach (var building in group)
             {
+                if (yieldBetweenBatches is not null && ++processedBuildings % 16 == 0)
+                    await yieldBetweenBatches();
                 styles.TryGetValue(building.OsmId, out var authoredStyle);
                 if (authoredStyle?.HideFromRenderer == true)
                 {
@@ -197,6 +206,7 @@ public partial class BuildingLayer : Node3D
             var collisionBody = AddObstructionCollider(instance.Name, mesh, origin);
             _chunks.Add(new Chunk(group.Key, centerDistance, instance, collisionBody));
             BuildingsLoaded += buildingCount;
+            if (yieldBetweenBatches is not null) await yieldBetweenBatches();
         }
         timer.Stop(); BuildMilliseconds = timer.Elapsed.TotalMilliseconds;
         GD.Print($"Buildings visual: loaded={BuildingsLoaded} corridorSuppressed={BuildingsSuppressedForRideCorridor} " +

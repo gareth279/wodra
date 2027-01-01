@@ -105,6 +105,17 @@ public partial class GravelRideScreenReviewTest : Node
                 hud.SetDebugDisplayEnabled(false);
             }
             startRide.EmitSignal(BaseButton.SignalName.Pressed);
+            var routeLoading = screen.GetNode<RouteLoadingScreenController>("RouteLoadingScreen");
+            var gravelRideDeadline = DateTimeOffset.UtcNow.AddMinutes(4);
+            while ((!session.IsRideActive || session.CurrentRoute?.Id != trail.Id || routeLoading.Visible) &&
+                   DateTimeOffset.UtcNow < gravelRideDeadline)
+            {
+                if (routeLoading.HasFailed)
+                    throw new InvalidOperationException($"The selected gravel route failed to load: {routeLoading.LastError}");
+                await Frames(1);
+            }
+            if (!session.IsRideActive || session.CurrentRoute?.Id != trail.Id || routeLoading.Visible)
+                throw new TimeoutException("The selected gravel route did not become playable before the review deadline.");
             await Settle(2);
             Assert(session.CurrentRoute?.Id == trail.Id,
                 "production Start Ride launches the route currently selected in the catalogue");

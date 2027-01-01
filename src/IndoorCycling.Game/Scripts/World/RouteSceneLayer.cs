@@ -15,6 +15,7 @@ public partial class RouteSceneLayer : Node3D
     public const double AuthoredSceneReplacementRadiusMeters = 36;
     public const double FeatureVisibleDistanceMeters = 220;
     private readonly List<(double ChainageMeters, Node3D Node)> _routeFeatures = [];
+    private IReadOnlyList<RouteSceneFeature> _features = [];
     private double _routeLengthMeters;
     private bool _wrapsAtRouteEnd;
     public int FeaturesRendered { get; private set; }
@@ -28,16 +29,18 @@ public partial class RouteSceneLayer : Node3D
     public int RoadIntrusionsUnresolved { get; private set; }
     public int GroundTrianglesClippedAgainstRoads { get; private set; }
     public IReadOnlyList<ClearanceCorrection> ClearanceCorrections => _clearanceCorrections;
+    public IReadOnlyList<RouteSceneFeature> Features => _features;
     private readonly List<ClearanceCorrection> _clearanceCorrections = [];
 
-    public void Configure(VisualRoute route, RouteSceneData data, RoadCorridorGeometry? sharedCorridor = null)
+    public void Configure(VisualRoute route, RouteSceneData data, RoadCorridorGeometry? sharedCorridor = null,
+        RouteTerrainData? terrainData = null)
     {
+        _features = data.Features;
         _routeLengthMeters = route.LengthMeters;
         _wrapsAtRouteEnd = !route.IsPointToPoint;
         var corridor = sharedCorridor;
         var authoredIntersection = data.Features.FirstOrDefault(feature => feature.ObjectType == "authored-scene-asset");
-        var terrain = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly,
-            $"Wodra.GameData.Routes.{data.Id}.terrain.json", data.Id);
+        var terrain = terrainData;
         foreach (var feature in data.Features)
         {
             if (authoredIntersection is not null && feature != authoredIntersection

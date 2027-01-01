@@ -27,6 +27,8 @@ public partial class RouteCatalogueRideScreenReviewTest : Node
 				DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 74, 9, true, 50);
 			await GameBootstrap.SaveProfileAsync(reviewProfile);
 			await GameBootstrap.SetActiveProfileAsync(reviewProfile.Id);
+			GameBootstrap.Settings.DebugModeEnabled = false;
+			GameBootstrap.Settings.Save();
 			var routeForEffort = RouteCatalog.GetById("dunedin-one-way-oval-gardens")
 				?? throw new InvalidOperationException("Oval-to-Gardens road route is missing.");
 			var fixtureFit = Path.Combine(_output, "eligible-route-pb.fit");
@@ -43,6 +45,11 @@ public partial class RouteCatalogueRideScreenReviewTest : Node
 			var search = selector.GetNode<LineEdit>("PanelContainer/RouteBrowserMargin/RouteBrowserLayout/Filters/RouteSearch");
 			if (RouteCatalog.Routes.Count == 0) throw new InvalidOperationException("The production route catalogue is empty.");
 			Check(rows.GetChildCount() > 0, "production route catalogue shows installed routes");
+			var pineHill = RouteCatalog.GetById("pine-hill-test");
+			var pineHillChoice = rows.GetChildren().OfType<HBoxContainer>().Select(row => row.GetNode<Button>("RouteChoice"))
+				.FirstOrDefault(button => button.Text.StartsWith("Pine Hill, Dunedin\n", StringComparison.Ordinal));
+			Check(pineHill is { RouteType: "Loop" } && pineHillChoice is not null,
+				"Pine Hill is in the default route selector with developer mode disabled");
 			var selectedId = selector.SelectedRouteId;
 			var preview = selector.GetNode<RouteElevationPreview>("PanelContainer/RouteBrowserMargin/RouteBrowserLayout/Content/Preview/RouteOverview");
 			Check(preview.Route?.Id == selectedId, "route preview uses the selected route definition");
