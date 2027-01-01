@@ -525,7 +525,11 @@ public partial class RideWorldView : Node3D
             if (_wasActive)
             {
                 SaveChallengeAttempt();
-                _routeLoadAttempt.Reset();
+                // A new route can begin loading before this idle frame runs
+                // after the previous ride exits. Keep that attempt intact;
+                // PrepareRouteAsync owns its completion and cancellation cleanup.
+                if (_routeLoadAttempt.State != RouteWorldLoadState.Loading)
+                    _routeLoadAttempt.Reset();
                 _steering.Reset();
                 _steerLeftHeld = _steerRightHeld = false;
                 ClearPacer();
