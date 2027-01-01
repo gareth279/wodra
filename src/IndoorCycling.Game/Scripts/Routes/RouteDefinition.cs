@@ -4,6 +4,7 @@ using System;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Runtime.CompilerServices;
 using IndoorCycling.Core.Simulation;
 
 public sealed record RouteDefinition(
@@ -15,6 +16,13 @@ public sealed record RouteDefinition(
 	IReadOnlyList<RoutePoint>? Points = null
 )
 {
+	private static readonly ConditionalWeakTable<IReadOnlyList<RoutePoint>, SortedRoutePointIndex> OrderedPointIndexes = new();
+
+	private sealed class SortedRoutePointIndex(IReadOnlyList<RoutePoint> source)
+	{
+		public RoutePoint[] Points { get; } = source.OrderBy(point => point.DistanceMeters).ToArray();
+	}
+
 	/// <summary>Route environment is independent of the activity mode selected for a ride.</summary>
 	public RouteEnvironment Environment { get; init; } = RouteEnvironment.Road;
 	/// <summary>Riding discipline is independent of environment and per-section surface.</summary>
@@ -73,16 +81,12 @@ public sealed record RouteDefinition(
 	public double GetGradientAt(double rideDistanceMeters)
 	{
 		if (Points is { Count: >= 2 } points && points[0].GradientPercent.HasValue)
-			return InterpolatePoint(GetLoopDistance(rideDistanceMeters))?.GradientPercent ?? 0;
+			return InterpolateGradient(GetLoopDistance(rideDistanceMeters));
 		if (DistanceMeters <= 0 || Segments.Count == 0)
 			return 0;
 
 		var d = GetLoopDistance(rideDistanceMeters);
-
-		var segment = Segments.FirstOrDefault(s =>
-			d >= s.StartMeters && d < s.EndMeters
-		);
-
+		var segment = FindSegmentAt(d);
 		return segment?.GradientPercent ?? 0;
 	}
 
@@ -91,11 +95,15 @@ public sealed record RouteDefinition(
 		if (DistanceMeters <= 0 || Segments.Count == 0)
 			return null;
 
-		var d = GetLoopDistance(rideDistanceMeters);
+		return FindSegmentAt(GetLoopDistance(rideDistanceMeters));
+	}
 
-		return Segments.FirstOrDefault(s =>
-			d >= s.StartMeters && d < s.EndMeters
-		);
+	private RouteSegment? FindSegmentAt(double distanceMeters)
+	{
+		foreach (var segment in Segments)
+			if (distanceMeters >= segment.StartMeters && distanceMeters < segment.EndMeters)
+				return segment;
+		return null;
 	}
 
 	public RouteSample GetSampleAt(double rideDistanceMeters)
@@ -125,16 +133,13 @@ public sealed record RouteDefinition(
 		if (Points.Count == 1)
 			return Points[0];
 
-		var orderedPoints = Points.OrderBy(p => p.DistanceMeters).ToList();
+		var orderedPoints = GetOrderedPoints(Points);
+		FindInterpolationBounds(orderedPoints, loopDistanceMeters, out var beforeIndex, out var afterIndex);
+		var before = beforeIndex >= 0 ? orderedPoints[beforeIndex] : null;
+		var after = afterIndex < orderedPoints.Length ? orderedPoints[afterIndex] : null;
 
-		var before = orderedPoints.LastOrDefault(p => p.DistanceMeters <= loopDistanceMeters);
-		var after = orderedPoints.FirstOrDefault(p => p.DistanceMeters >= loopDistanceMeters);
-
-		if (before is null)
-			return orderedPoints[0];
-
-		if (after is null)
-			return orderedPoints[^1];
+		if (before is null) return orderedPoints[0];
+		if (after is null) return orderedPoints[^1];
 
 		if (before.DistanceMeters == after.DistanceMeters)
 			return before;
@@ -156,6 +161,63 @@ public sealed record RouteDefinition(
 			LocalZMeters: before.LocalZMeters.HasValue && after.LocalZMeters.HasValue
 				? Lerp(before.LocalZMeters.Value, after.LocalZMeters.Value, ratio) : null
 		);
+	}
+
+	private double InterpolateGradient(double loopDistanceMeters)
+	{
+		if (Points is not { Count: >= 2 } points) return 0;
+		var orderedPoints = GetOrderedPoints(points);
+		FindInterpolationBounds(orderedPoints, loopDistanceMeters, out var beforeIndex, out var afterIndex);
+		if (beforeIndex < 0) return orderedPoints[0].GradientPercent.GetValueOrDefault();
+		if (afterIndex >= orderedPoints.Length) return orderedPoints[^1].GradientPercent.GetValueOrDefault();
+
+		var before = orderedPoints[beforeIndex];
+		var after = orderedPoints[afterIndex];
+		if (before.DistanceMeters == after.DistanceMeters) return before.GradientPercent.GetValueOrDefault();
+		return before.GradientPercent.HasValue && after.GradientPercent.HasValue
+			? Lerp(before.GradientPercent.Value, after.GradientPercent.Value,
+				(loopDistanceMeters - before.DistanceMeters) / (after.DistanceMeters - before.DistanceMeters))
+			: 0;
+	}
+
+	private static RoutePoint[] GetOrderedPoints(IReadOnlyList<RoutePoint> points)
+	{
+		if (OrderedPointIndexes.TryGetValue(points, out var cached)) return cached.Points;
+		var created = new SortedRoutePointIndex(points);
+		try
+		{
+			OrderedPointIndexes.Add(points, created);
+			return created.Points;
+		}
+		catch (ArgumentException)
+		{
+			// Another route reader may have populated the same point collection concurrently.
+			return OrderedPointIndexes.TryGetValue(points, out cached) ? cached.Points : created.Points;
+		}
+	}
+
+	private static void FindInterpolationBounds(RoutePoint[] points, double distance,
+		out int beforeIndex, out int afterIndex)
+	{
+		var lower = 0;
+		var upper = points.Length;
+		while (lower < upper)
+		{
+			var middle = lower + (upper - lower) / 2;
+			if (points[middle].DistanceMeters < distance) lower = middle + 1;
+			else upper = middle;
+		}
+		afterIndex = lower;
+
+		lower = 0;
+		upper = points.Length;
+		while (lower < upper)
+		{
+			var middle = lower + (upper - lower) / 2;
+			if (points[middle].DistanceMeters <= distance) lower = middle + 1;
+			else upper = middle;
+		}
+		beforeIndex = lower - 1;
 	}
 
 	private static double Lerp(double a, double b, double t)
