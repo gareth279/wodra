@@ -10,7 +10,7 @@ The route points and OSM/LINZ sidecars are embedded under `src/IndoorCycling.Gam
 
 Mapped geometry and features are © OpenStreetMap contributors, ODbL 1.0. Elevation uses the New Zealand Contour-Interpolated 8 m DEM from Geographx and Toitū Te Whenua Land Information New Zealand, CC BY 4.0. The mature broadleaf source model is Rico Cilliers / Poly Haven, *Tree Small 02*, CC0 1.0; the reduced runtime model is a derivative. Wodra authored the intersection scene assembly.
 
-The fence texture comes from footage supplied by the route owner. The route bundle includes no video, GPS source track, unredacted frame or private ride recording. The texture does not carry a separate public license; public release of it still requires the footage owner's approval. This provenance limitation is recorded in [the route attribution file](../src/IndoorCycling.Game/Data/Routes/pine-hill-test.ATTRIBUTION.md).
+The route bundle includes no video, GPS source track, unredacted frame or private ride recording. The footage owner approved public distribution in Wodra of the cropped, rectified fence texture on 1 January 2027 NZDT. The approval applies only to that derived texture and is recorded in [the route attribution file](../src/IndoorCycling.Game/Data/Routes/pine-hill-test.ATTRIBUTION.md).
 
 ## Scenery and limitations
 
