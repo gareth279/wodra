@@ -190,7 +190,16 @@ public partial class WorkoutRideScreenReviewTest : Node
             roadRouteChoice.EmitSignal(BaseButton.SignalName.Pressed); await Frames(2);
             typeof(RouteSelectionPanelController).GetMethod("StartSelectedRoute", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(routes, null);
-            await Frames(20);
+            var routeLoading = ride.GetNode<RouteLoadingScreenController>("RouteLoadingScreen");
+            var roadRideDeadline = DateTimeOffset.UtcNow.AddMinutes(3);
+            while ((!session.IsRideActive || session.IsWorkoutSession ||
+                    session.CurrentRoute?.Environment != RouteEnvironment.Road || routeLoading.Visible) &&
+                   DateTimeOffset.UtcNow < roadRideDeadline)
+            {
+                if (routeLoading.HasFailed)
+                    throw new InvalidOperationException($"Normal road ride after the workout failed to load: {routeLoading.LastError}");
+                await Frames(1);
+            }
             Check(session.IsRideActive && !session.IsWorkoutSession && session.CurrentRoute?.Environment == RouteEnvironment.Road,
                 "a normal road ride starts after the workout-only Raceway environment");
             if (!IsHeadless) Capture("issue-40-normal-road-ride-regression.png");
