@@ -152,6 +152,17 @@ public partial class GameBootstrap : Node
 		});
 
 		GD.Print("GameBootstrap initialised.");
+		if (userArguments.Contains("--packaged-route-loading-review"))
+		{
+			// Run from the exported executable's actual main scene so its Windows
+			// Compatibility renderer, packaged route data and entry path are exercised.
+			AddChild(new PineHillRideScreenReviewTest
+			{
+				Name = "PackagedRouteLoadingReview",
+				UseExistingRideScreen = true,
+				ProcessMode = ProcessModeEnum.Always
+			});
+		}
 	}
 
 	private static void InitializeUpdateService()

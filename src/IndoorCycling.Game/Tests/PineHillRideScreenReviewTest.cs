@@ -15,24 +15,57 @@ public partial class PineHillRideScreenReviewTest : Node
     private readonly string _output = System.Environment.GetEnvironmentVariable("WODRA_REVIEW_OUTPUT")
         ?? Path.Combine(Path.GetTempPath(), "WodraPineHillReview");
     private int _assertions;
+    public bool UseExistingRideScreen { get; set; }
 
     public override async void _Ready()
     {
         try
         {
             Directory.CreateDirectory(_output);
-            var screen = GD.Load<PackedScene>("res://Scenes/RideScreen.tscn").Instantiate<Control>();
-            AddChild(screen);
+            var screen = UseExistingRideScreen
+                ? GetParent()?.GetParent() as Control
+                    ?? throw new InvalidOperationException("Packaged route review could not find the current RideScreen.")
+                : GD.Load<PackedScene>("res://Scenes/RideScreen.tscn").Instantiate<Control>();
+            if (!UseExistingRideScreen) AddChild(screen);
             await Frames(10);
 
             var profile = new RiderProfileRecord(Guid.NewGuid(), "Pine Hill Review", DateTimeOffset.UtcNow,
                 DateTimeOffset.UtcNow, 74, 9, true, 50);
-            await GameBootstrap.SaveProfileAsync(profile);
-            await GameBootstrap.SetActiveProfileAsync(profile.Id);
+            var startPanel = screen.GetNode<StartPanelController>("StartPanel");
+            var profileWindowWait = Stopwatch.StartNew();
+            Window? profileWindow = null;
+            while (profileWindow is null && profileWindowWait.Elapsed < TimeSpan.FromSeconds(10))
+            {
+                profileWindow = startPanel.FindChildren("", "Window", true, false)
+                    .OfType<Window>().SingleOrDefault(window => window.Visible);
+                if (profileWindow is null) await Frames(1);
+            }
+            if (profileWindow is not null)
+            {
+                var nameField = profileWindow.FindChildren("", "LineEdit", true, false)
+                    .OfType<LineEdit>().Single(field => field.PlaceholderText == "Name");
+                nameField.Text = profile.Name;
+                var saveProfile = profileWindow.FindChildren("", "Button", true, false)
+                    .OfType<Button>().Single(button => button.Text == "Save");
+                saveProfile.EmitSignal(BaseButton.SignalName.Pressed);
+                var profileSaveWait = Stopwatch.StartNew();
+                while ((profileWindow.Visible || GameBootstrap.Settings.ActiveProfileId is null)
+                    && profileSaveWait.Elapsed < TimeSpan.FromSeconds(10)) await Frames(1);
+                Assert(!profileWindow.Visible && GameBootstrap.Settings.ActiveProfileId is not null,
+                    "fresh packaged startup completes the normal new-rider profile dialog before route selection");
+            }
+            else
+            {
+                await GameBootstrap.SaveProfileAsync(profile);
+                await GameBootstrap.SetActiveProfileAsync(profile.Id);
+            }
             GameBootstrap.Settings.DummyTrainer.Mode = "Watts";
             GameBootstrap.Settings.DummyTrainer.TargetWatts = 1500;
             GameBootstrap.Settings.DummyTrainer.CadenceRpm = 95;
-            GameBootstrap.Settings.DebugModeEnabled = true;
+            var developerModeDisabled = string.Equals(
+                System.Environment.GetEnvironmentVariable("WODRA_REVIEW_DEVELOPER_MODE"), "off",
+                StringComparison.OrdinalIgnoreCase);
+            GameBootstrap.Settings.DebugModeEnabled = !developerModeDisabled;
             GameBootstrap.Settings.PacerPresetId = PacerEffortPresets.All[0].Id;
             var requestedQuality = System.Environment.GetEnvironmentVariable("WODRA_REVIEW_GRAPHICS_QUALITY")?.Trim().ToLowerInvariant();
             if (requestedQuality is "low" or "medium" or "high")
@@ -40,12 +73,20 @@ public partial class PineHillRideScreenReviewTest : Node
             GameBootstrap.Settings.Recording.OutputFolder = Path.Combine(_output, "fit");
             GameBootstrap.Settings.Save();
             GameBootstrap.ConfigureFakeTrainerMode();
+            if (developerModeDisabled)
+                Assert(!GameBootstrap.Settings.DebugModeEnabled,
+                    "packaged route review starts with developer mode disabled");
 
             var route = RouteCatalog.GetById("pine-hill-test")
                 ?? throw new InvalidOperationException("Pine Hill did not load from the normal route catalogue.");
             var routeSelection = screen.GetNode<RouteSelectionPanelController>("RouteSelectionPanel");
-            routeSelection.Show();
+            var chooseRoute = startPanel.FindChildren("ChooseRouteButton", "Button", true, false)
+                .OfType<Button>().SingleOrDefault()
+                ?? throw new InvalidOperationException("The normal pre-ride home has no Ride a route action.");
+            chooseRoute.EmitSignal(BaseButton.SignalName.Pressed);
             await Frames(4);
+            Assert(routeSelection.IsVisibleInTree() && !startPanel.IsVisibleInTree(),
+                "normal pre-ride home opens route selection after profile setup");
             var choice = routeSelection.FindChildren("RouteChoice", "Button", true, false)
                 .OfType<Button>().SingleOrDefault(button => button.Text.StartsWith(route.Name + "\n", StringComparison.Ordinal))
                 ?? throw new InvalidOperationException("Pine Hill is missing from the default production route-selection catalogue.");
@@ -77,11 +118,38 @@ public partial class PineHillRideScreenReviewTest : Node
 			await Frames(2);
 			Assert(!loading.Visible && routeSelection.IsVisibleInTree(),
 				"route loading failure returns cleanly to the route selector");
+			var cancelBeginCount = loading.BeginCount;
+			startRide.EmitSignal(BaseButton.SignalName.Pressed);
+			await Frames(2);
+			Assert(loading.Visible && loading.CurrentRouteId == route.Id
+				&& loading.BeginCount == cancelBeginCount + 1,
+				"route selection presents the loading screen before a cancellable startup");
+			var loadingRouteName = loading.FindChildren("RouteName", "Label", true, false).OfType<Label>().Single();
+			var loadingRouteMetadata = loading.FindChildren("RouteMetadata", "Label", true, false).OfType<Label>().Single();
+			var loadingStage = loading.FindChildren("LoadingStage", "Label", true, false).OfType<Label>().Single();
+			var loadingTrainerStatus = loading.FindChildren("TrainerStatus", "Label", true, false).OfType<Label>().Single();
+			Assert(loadingRouteName.Text == route.Name && loadingRouteMetadata.Text.Contains("1.32 km", StringComparison.Ordinal)
+				&& !string.IsNullOrWhiteSpace(loadingStage.Text),
+				"loading screen shows Pine Hill metadata and a meaningful current construction stage");
+			var telemetryWait = Stopwatch.StartNew();
+			while (!loadingTrainerStatus.Text.Contains("Trainer connected", StringComparison.Ordinal)
+				&& telemetryWait.Elapsed < TimeSpan.FromSeconds(5)) await Frames(1);
+			Assert(loadingTrainerStatus.Text.Contains("Trainer connected", StringComparison.Ordinal),
+				"loading screen shows the simulated trainer connection and live telemetry");
+			var cancelButton = loading.FindChildren("CancelRouteLoad", "Button", true, false).OfType<Button>().Single();
+			cancelButton.EmitSignal(BaseButton.SignalName.Pressed);
+			var cancelWait = Stopwatch.StartNew();
+			while ((!session.LastStartWasCancelled || loading.Visible || !routeSelection.IsVisibleInTree())
+				&& cancelWait.Elapsed < TimeSpan.FromSeconds(20)) await Frames(1);
+			Assert(session.LastStartWasCancelled && !session.IsRideActive && !session.HasRideRecording
+				&& session.CurrentRideState.ElapsedSeconds == 0 && !loading.Visible && routeSelection.IsVisibleInTree(),
+				"cancelling route construction returns to selection without starting the timer or FIT recording");
 			var loadingBeginCount = loading.BeginCount;
             var firstStartClickedAt = DateTimeOffset.UtcNow;
             var firstDebugSnapshot = new TaskCompletionSource<DateTimeOffset>(TaskCreationOptions.RunContinuationsAsynchronously);
             void ObserveDebugSnapshot(DateTimeOffset timestamp) => firstDebugSnapshot.TrySetResult(timestamp);
-            session.DebugRideSnapshotObservedForReview += ObserveDebugSnapshot;
+            var debugSnapshotExpected = GameBootstrap.DebugModeEnabled;
+            if (debugSnapshotExpected) session.DebugRideSnapshotObservedForReview += ObserveDebugSnapshot;
             startRide.EmitSignal(BaseButton.SignalName.Pressed);
             startRide.EmitSignal(BaseButton.SignalName.Pressed);
             await Frames(2);
@@ -104,17 +172,20 @@ public partial class PineHillRideScreenReviewTest : Node
             Assert(loading.WasPresented && loading.LastRouteId == route.Id && loading.LastTotalMilliseconds > 0,
                 $"loading lifecycle is measured through the first playable frame ({loading.LastTotalMilliseconds:F0} ms)");
             DateTimeOffset? firstDebugSnapshotAt = null;
-            var snapshotWait = Stopwatch.StartNew();
-            while (firstDebugSnapshotAt is null && snapshotWait.Elapsed < TimeSpan.FromSeconds(8))
+            if (debugSnapshotExpected)
             {
-                if (firstDebugSnapshot.Task.IsCompletedSuccessfully)
-                    firstDebugSnapshotAt = firstDebugSnapshot.Task.Result;
-                if (firstDebugSnapshotAt is null) await Frames(1);
+                var snapshotWait = Stopwatch.StartNew();
+                while (firstDebugSnapshotAt is null && snapshotWait.Elapsed < TimeSpan.FromSeconds(8))
+                {
+                    if (firstDebugSnapshot.Task.IsCompletedSuccessfully)
+                        firstDebugSnapshotAt = firstDebugSnapshot.Task.Result;
+                    if (firstDebugSnapshotAt is null) await Frames(1);
+                }
             }
-            session.DebugRideSnapshotObservedForReview -= ObserveDebugSnapshot;
-            if (firstDebugSnapshotAt is null)
+            if (debugSnapshotExpected) session.DebugRideSnapshotObservedForReview -= ObserveDebugSnapshot;
+            if (debugSnapshotExpected && firstDebugSnapshotAt is null)
                 throw new InvalidOperationException("No debug ride snapshot was recorded within eight seconds of simulation start.");
-            var lifecycleEvents = ReadLifecycleEvents(firstStartClickedAt, route.Id);
+            var lifecycleEvents = ReadLifecycleEvents(firstStartClickedAt, route.Id, debugSnapshotExpected);
             var startClickedAt = RequiredEventTime(lifecycleEvents, "ride_start_clicked");
             var loadingStartedAt = RequiredEventTime(lifecycleEvents, "route_loading_started");
             var loadingPresentedAt = RequiredEventTime(lifecycleEvents, "route_loading_screen_presented");
@@ -122,24 +193,28 @@ public partial class PineHillRideScreenReviewTest : Node
             var firstPlayableAt = RequiredEventTime(lifecycleEvents, "ride_first_playable_frame_presented");
             var simulationStartedAt = RequiredEventTime(lifecycleEvents, "ride_simulation_started");
             var fitStartedAt = RequiredEventTime(lifecycleEvents, "ride_fit_recording_started");
-            var firstSnapshotLoggedAt = RequiredEventTime(lifecycleEvents, "debug_ride_snapshot");
+            var firstSnapshotLoggedAt = debugSnapshotExpected
+                ? RequiredEventTime(lifecycleEvents, "debug_ride_snapshot")
+                : (DateTimeOffset?)null;
             Assert(lifecycleEvents.ContainsKey("trainer_telemetry_during_route_loading"),
                 "trainer remains connected and supplies live telemetry while route resources and scenery load");
             Assert(startClickedAt >= firstStartClickedAt && loadingStartedAt >= startClickedAt
                 && loadingPresentedAt >= loadingStartedAt
                 && sceneReadyAt >= loadingPresentedAt && firstPlayableAt >= sceneReadyAt
                 && simulationStartedAt >= firstPlayableAt && fitStartedAt >= simulationStartedAt
-                && firstSnapshotLoggedAt >= simulationStartedAt,
-                "click, loading presentation, scene readiness, first playable frame, simulation, FIT and first snapshot are logged in lifecycle order");
-            var snapshotGap = (firstDebugSnapshotAt.Value - firstPlayableAt).TotalMilliseconds;
-            Assert(snapshotGap is >= -100 and < 5000,
-                $"first debug snapshot follows the first playable frame promptly ({snapshotGap:F0} ms)");
+                && (firstSnapshotLoggedAt is null || firstSnapshotLoggedAt >= simulationStartedAt),
+                "click, loading presentation, scene readiness, first playable frame, simulation and FIT are logged in lifecycle order");
+            var snapshotGap = firstDebugSnapshotAt is { } observedSnapshot
+                ? (observedSnapshot - firstPlayableAt).TotalMilliseconds : double.NaN;
+            if (debugSnapshotExpected)
+                Assert(snapshotGap is >= -100 and < 5000,
+                    $"first debug snapshot follows the first playable frame promptly ({snapshotGap:F0} ms)");
             GD.Print($"[RouteLoadingPerformance] route={route.Id} totalMs={loading.LastTotalMilliseconds:F0} " +
                 $"peakWorkingSetMiB={loading.LastPeakWorkingSetBytes / 1048576d:F1} " +
                 $"worstLoadingFrameMs={loading.LastWorstFrameMilliseconds:F1} " +
                 $"worstLoadingStage={loading.LastWorstFrameStage} " +
                 $"clickToPlayableMs={(firstPlayableAt - firstStartClickedAt).TotalMilliseconds:F0} " +
-                $"firstSnapshotAfterPlayableMs={snapshotGap:F1}");
+                $"firstSnapshotAfterPlayableMs={(double.IsFinite(snapshotGap) ? snapshotGap.ToString("F1", CultureInfo.InvariantCulture) : "not-available-in-developer-disabled-mode")}");
             var diagnostic = world.GetDiagnosticState();
             Assert(diagnostic.BuildingsLoaded > 0 && diagnostic.TreesLoaded > 0
                 && diagnostic.TerrainChunksLoaded > 0 && diagnostic.BackgroundStreetsLoaded > 0,
@@ -171,6 +246,9 @@ public partial class PineHillRideScreenReviewTest : Node
                 $"(corrections={authoredScene.ClearanceCorrections.Count}, unresolved={authoredScene.RoadIntrusionsUnresolved})");
             Assert(session.IsRideActive && session.HasRideRecording,
                 "simulation and FIT recording start after the route becomes playable");
+            await Settle(1.1);
+            Assert(session.CurrentRideState.ElapsedSeconds > 0 && session.HasRideRecording,
+                "ride timer and FIT recorder both advance after the first playable frame");
             if (string.Equals(System.Environment.GetEnvironmentVariable("WODRA_COLD_ONLY"), "1", StringComparison.Ordinal))
             {
                 await session.ExitToRouteSelectionAsync();
@@ -387,6 +465,8 @@ public partial class PineHillRideScreenReviewTest : Node
                 await session.ExitToRouteSelectionAsync();
                 Assert(!session.IsRideActive && !session.HasRideRecording && session.CurrentRideState.ElapsedSeconds == 0,
                     $"{scenario} exits with ride timer and FIT recording stopped");
+                Assert(session.LastStoppedRecordingPath is { } fitPath && File.Exists(fitPath),
+                    $"{scenario} finalizes its FIT recording on route exit");
                 Assert(GameBootstrap.TrainerClient?.IsReady == true,
                     $"trainer stays connected across {scenario}");
             }
@@ -396,15 +476,16 @@ public partial class PineHillRideScreenReviewTest : Node
         || RenderingServer.GetCurrentRenderingDriverName().Contains("dummy", StringComparison.OrdinalIgnoreCase)
         || DisplayServer.GetName().Contains("headless", StringComparison.OrdinalIgnoreCase);
 
-    private static Dictionary<string, DateTimeOffset> ReadLifecycleEvents(DateTimeOffset after, string routeId)
+    private static Dictionary<string, DateTimeOffset> ReadLifecycleEvents(DateTimeOffset after, string routeId,
+        bool requireDebugSnapshot)
     {
         var required = new HashSet<string>(StringComparer.Ordinal)
         {
             "trainer_telemetry_during_route_loading", "ride_start_clicked", "route_loading_started",
             "route_loading_screen_presented", "route_scene_ready",
-            "ride_first_playable_frame_presented", "ride_simulation_started",
-            "ride_fit_recording_started", "debug_ride_snapshot"
+            "ride_first_playable_frame_presented", "ride_simulation_started", "ride_fit_recording_started"
         };
+        if (requireDebugSnapshot) required.Add("debug_ride_snapshot");
         var found = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
         if (GameLogger.LogPath is not { } path || !File.Exists(path)) return found;
         foreach (var line in File.ReadLines(path))
@@ -536,6 +617,9 @@ public partial class PineHillRideScreenReviewTest : Node
             throw new InvalidOperationException($"{route.Name} did not become playable within three minutes.");
         Assert(loading.WasPresented && loading.LastRouteId == route.Id && loading.LastTotalMilliseconds > 0,
             $"{route.Name} reports a presented loading screen and completed startup lifecycle");
+        await Settle(1.1);
+        Assert(session.CurrentRideState.ElapsedSeconds > 0 && session.HasRideRecording,
+            $"{route.Name} starts the ride timer and FIT recorder after its first playable frame");
         return (loading.LastTotalMilliseconds, loading.LastPeakWorkingSetBytes,
             loading.LastWorstFrameMilliseconds, loading.LastWorstFrameStage);
     }
