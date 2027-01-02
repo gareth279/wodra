@@ -72,6 +72,7 @@ public partial class HudController : Control
 	private Label? _debugSummaryLabel;
 	private bool _debugEnabled;
 	private bool _hudDisplayEnabled = true;
+	private bool _rideHudPreparedForFirstPlayableFrame;
 	private bool? _debugEnabledBeforeCapture;
 	private ScreenshotCaptureService? _screenshotCapture;
 	private Label? _screenshotToast;
@@ -412,9 +413,19 @@ public partial class HudController : Control
 		UpdateNearbyRiderDisplay();
 	}
 
+	/// <summary>Shows the normal ride dashboard for the first playable route frame without starting ride time or recording.</summary>
+	public void PrepareRideHudForFirstPlayableFrame()
+	{
+		_rideHudPreparedForFirstPlayableFrame = true;
+		Show();
+		UpdateHudVisibility();
+	}
+
 	/// <summary>Captures pacer-panel availability once when a ride starts.</summary>
 	public void BeginRideHudSession(bool startedWithPacer)
 	{
+		_rideHudPreparedForFirstPlayableFrame = false;
+		Show();
 		EndWorkoutHudSession();
 		_showPacerPanelForRide = startedWithPacer;
 		UpdateHudVisibility();
@@ -1533,10 +1544,11 @@ public partial class HudController : Control
 	private void UpdateHudVisibility()
 	{
 		var rideIsActive = _rideSessionNode?.IsRideActive == true;
+		var rideHudShouldBeVisible = rideIsActive || _rideHudPreparedForFirstPlayableFrame;
 		var workoutIsActive = _rideSessionNode?.IsWorkoutSession == true;
-		if (_topHudPanel is not null) _topHudPanel.Visible = rideIsActive && _hudDisplayEnabled;
+		if (_topHudPanel is not null) _topHudPanel.Visible = rideHudShouldBeVisible && _hudDisplayEnabled;
 		if (_routeGradientInset is not null)
-			_routeGradientInset.Visible = rideIsActive && !workoutIsActive && (GameBootstrap.Settings?.Display.RouteGradientInsetVisible ?? true);
+			_routeGradientInset.Visible = rideHudShouldBeVisible && !workoutIsActive && (GameBootstrap.Settings?.Display.RouteGradientInsetVisible ?? true);
 		var dummyVisible = rideIsActive && _dummyActive && _debugEnabled;
 		if (_dummyControlPanel is not null) _dummyControlPanel.Visible = dummyVisible;
 		var wkgMode = GameBootstrap.Settings?.DummyTrainer?.Mode == "W/kg";
