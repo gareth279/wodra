@@ -8,6 +8,12 @@ The safe correction sets both Rail Trail backdrop radii to zero and makes `Envir
 
 The reported Alpha.101 ground gap was not reproduced at the private diagnostic markers 10,519.627 m and 10,620.263 m in these captures. No claim is made that the historic local ground defect is fixed.
 
+### Gravel shader regression found and corrected
+
+The first CI run for this fallback correctly caught a gravel regression: `RouteSceneryLayer` had used the presence of a regional backdrop to decide whether to retain the trail's existing feathered shader. Disabling the disconnected backdrop therefore replaced the gravel tread shader with the generic opaque ground shader. The current source keeps an already assigned `trail_surface.gdshader` on the trail surface regardless of backdrop presence; route UVs and the feather remain intact.
+
+The focused production RideScreen review passed 27 assertions headlessly and 39 assertions on the Windows Compatibility renderer after the correction. It exercised Start Ride through the production route selector, the Dunedin road → Rail Trail gravel → velodrome → road transitions, the trail shader assertion, and the visual checkpoint flow with an isolated fake-trainer profile. The new [10.56 km](alpha107-terrain-continuity/alpha107-current-source-compat-10560m.png) and [10.60 km](alpha107-terrain-continuity/alpha107-current-source-compat-10600m.png) screenshots were captured from this current source run on the P620 using Compatibility at 1152×648. They show continuous local ground and an integrated gravel tread at the reported adjacent chainages, without detached terrain strips. These two latest images are source-project review captures with the test-only debug overlay; they are not from an exported package.
+
 ## Exported Compatibility ride review
 
 The route and ride lifecycle were checked with an exported Windows x64 test package using OpenGL Compatibility on the Quadro P620 at 1152×648, Medium quality. The review ran with developer mode disabled and an isolated profile. Its temporary test entry drives the production Home → route selection → Start Ride flow and production `RideScreen`; a simulated trainer supplied live values during construction. No physical trainer was connected.
@@ -20,6 +26,7 @@ The test-only exported ZIP SHA-256 was `52dc3359c15f3920fed91145060572d63d506c6e
 
 - [Rejected initial Alpha.107 candidate at 10.80 km](alpha107-terrain-continuity/rejected-initial-candidate-10800m.png) shows the detached strips and blue void that triggered this correction.
 - [Reviewed package at 10.52 km](alpha107-terrain-continuity/alpha107-rollback-rail-10520m.png), [10.62 km](alpha107-terrain-continuity/alpha107-rollback-rail-10620m.png), [10.725 km](alpha107-terrain-continuity/alpha107-rollback-rail-10725m.png), [10.80 km](alpha107-terrain-continuity/alpha107-rollback-rail-10800m.png), [11.10 km](alpha107-terrain-continuity/alpha107-rollback-rail-11100m.png), and [11.60 km](alpha107-terrain-continuity/alpha107-rollback-rail-11600m.png) show local terrain with the backdrop tiers disabled.
+- [Current source Compatibility review at 10.56 km](alpha107-terrain-continuity/alpha107-current-source-compat-10560m.png) and [10.60 km](alpha107-terrain-continuity/alpha107-current-source-compat-10600m.png) include the gravel-shader preservation correction.
 - [First-playable Rail Trail HUD from the exported Compatibility review](alpha107-terrain-continuity/alpha107-packaged-first-playable-rail-hud.png) shows the rider, ride values and normal controls.
 - Earlier comparisons remain available: [Alpha.106 at 10.80 km](alpha107-terrain-continuity/before-10.80km.png), [rejected Alpha.107 at 10.62 km](alpha107-terrain-continuity/rejected-initial-candidate-10620m.png), and [rejected Alpha.107 at 4.07 km](alpha107-terrain-continuity/rejected-initial-candidate-4066m.png).
 
@@ -42,4 +49,4 @@ These approximately five-second samples are retained as matched evidence for the
 - [Rail Trail startup frame window](alpha107-terrain-continuity/alpha107-rail-render-window.csv).
 - Prior first-playable screenshots: [Dunedin HUD](alpha107-terrain-continuity/alpha107-first-playable-dunedin-hud.png), [UHD 630 Low HUD](alpha107-terrain-continuity/alpha107-first-playable-uhd630-hud.png), and [Pine Hill three-lap ride](alpha107-terrain-continuity/alpha107-pine-three-laps-complete.png).
 
-The private Alpha.101 archive and field photos are not included. No physical trainer, real R7 comparison or live multiplayer session was used. The historic ground-gap report remains unverified. Route geometry/elevation, lighting, graphics defaults, rider models and trainer protocols were not changed.
+The private Alpha.101 archive and field photos are not included. No physical trainer, real R7 comparison or live multiplayer session was used. The historic ground-gap report remains unverified. Route geometry/elevation, lighting, graphics defaults, rider models and trainer protocols were not changed. The ordinary exported package and instrumented-package hashes above are from the pre-shader-guard fallback candidate; the latest shader guard has source review evidence and awaits exact-head CI before final package readiness is claimed.
