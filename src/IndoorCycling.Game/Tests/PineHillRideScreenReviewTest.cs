@@ -114,6 +114,12 @@ public partial class PineHillRideScreenReviewTest : Node
             var loading = screen.GetNode<RouteLoadingScreenController>("RouteLoadingScreen");
             var session = screen.GetNode<RideSessionNode>("RideSessionNode");
             var world = screen.GetNode<RideWorldView>("RideWorldView");
+            if (string.Equals(System.Environment.GetEnvironmentVariable("WODRA_REVIEW_CAPTURE_PERFORMANCE"), "1",
+                    StringComparison.Ordinal) && route.Capabilities.SupportsTraffic)
+            {
+                world.AiRiderTargetCount = 11;
+                GD.Print($"[PackagedRouteContinuityPerformance] requestedAiRiders={world.AiRiderTargetCount}");
+            }
             var hud = screen.GetNode<HudController>("HudController");
             hud.SetDebugMode(GameBootstrap.Settings.DebugModeEnabled);
 			var invalidRoute = route with { Id = "pine-hill-invalid-review", Name = "Invalid Pine Hill Review",
@@ -246,6 +252,7 @@ public partial class PineHillRideScreenReviewTest : Node
             if (route.Id != "pine-hill-test"
                 && string.Equals(System.Environment.GetEnvironmentVariable("WODRA_COLD_ONLY"), "1", StringComparison.Ordinal))
             {
+                await CaptureRequestedRouteSceneryChainagesAsync(world, route);
                 Assert(session.IsRideActive && session.HasRideRecording,
                     "simulation and FIT recording start after the route becomes playable");
                 await Settle(1.1);
@@ -253,6 +260,18 @@ public partial class PineHillRideScreenReviewTest : Node
                     "ride timer and FIT recorder both advance after the first playable frame");
                 await AssertVisibleHudValuesUpdateAsync(speedValue, powerValue, cadenceValue, distanceValue, elapsedValue,
                     distanceAtFirstPlayableFrame, elapsedAtFirstPlayableFrame);
+                if (string.Equals(System.Environment.GetEnvironmentVariable("WODRA_REVIEW_CAPTURE_PERFORMANCE"), "1",
+                        StringComparison.Ordinal))
+                {
+                    var rideDiagnostics = world.GetDiagnosticState();
+                    await CaptureRenderPerformance("route-terrain-continuity-performance.csv", TimeSpan.FromSeconds(5));
+                    var visibleBackdropMeshes = world
+                        .GetNodeOrNull<EnvironmentBackdropLayer>("RouteGeometry/EnvironmentBackdrop")?
+                        .GetChildren().OfType<MeshInstance3D>().Count(mesh => mesh.Visible) ?? 0;
+                    GD.Print($"[PackagedRouteContinuityPerformance] route={route.Id} " +
+                        $"quality={GameBootstrap.Settings.GraphicsQuality} aiRiders={rideDiagnostics.AiRiders} " +
+                        $"visibleBackdropMeshes={visibleBackdropMeshes}");
+                }
                 hud.SetHudDisplayEnabled(false);
                 Assert(!topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
                     && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree(),
@@ -613,16 +632,88 @@ public partial class PineHillRideScreenReviewTest : Node
         await Frames(2);
     }
 
+    private async Task CaptureRequestedRouteSceneryChainagesAsync(RideWorldView world, RouteDefinition route)
+    {
+        var requested = System.Environment.GetEnvironmentVariable("WODRA_REVIEW_CAPTURE_CHAINAGES")?
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(value => double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var distance)
+                ? distance : throw new InvalidOperationException($"Invalid scenery review chainage '{value}'."))
+            .ToArray() ?? [];
+        if (requested.Length == 0) return;
+        if (requested.Any(distance => !double.IsFinite(distance) || distance < 0 || distance > route.DistanceMeters))
+            throw new ArgumentOutOfRangeException(nameof(requested), "Scenery review chainages must fit the selected route.");
+
+        var wasProcessing = world.IsProcessing();
+        var observations = new List<object>(requested.Length);
+        world.SetProcess(false);
+        try
+        {
+            foreach (var chainage in requested)
+            {
+                UpdateSceneryForReview(world, chainage);
+                if (!IsHeadless)
+                    await CaptureSourceStyleView(world, $"{route.Id}-{chainage:F0}m.png", chainage, 0);
+                var terrain = world.GetNode<TerrainLayer>("RouteGeometry/LINZTerrain");
+                var backdrop = world.GetNodeOrNull<EnvironmentBackdropLayer>("RouteGeometry/EnvironmentBackdrop");
+                Assert(backdrop is not null && backdrop.FarCoverageRadiusMeters > 0,
+                    $"{route.Name} loads its authored regional terrain coverage");
+                if (terrain.VisibleTerrainChunks <= 0)
+                    throw new InvalidOperationException($"No local terrain is visible at {chainage:F1} m.");
+                var visibleBackdropMeshes = backdrop?.GetChildren().OfType<MeshInstance3D>()
+                    .Count(mesh => mesh.Visible) ?? 0;
+                var expectedMidVisible = backdrop is not null && backdrop.MidCoverageRadiusMeters > 0
+                    && backdrop.LastDistanceToPilotMeters <= backdrop.MidCoverageRadiusMeters;
+                var expectedFarVisible = backdrop is not null
+                    && backdrop.LastDistanceToPilotMeters <= backdrop.FarCoverageRadiusMeters;
+                var expectedBackdropMeshes = (expectedMidVisible ? 1 : 0) + (expectedFarVisible ? 1 : 0);
+                Assert(visibleBackdropMeshes == expectedBackdropMeshes,
+                    $"regional terrain tiers follow spatial DEM coverage at {chainage:F1} m " +
+                    $"(pilotDistance={backdrop?.LastDistanceToPilotMeters:F0} m, " +
+                    $"mid={backdrop?.MidCoverageRadiusMeters:F0} m, far={backdrop?.FarCoverageRadiusMeters:F0} m, " +
+                    $"meshes={visibleBackdropMeshes})");
+                observations.Add(new
+                {
+                    routeId = route.Id,
+                    routeName = route.Name,
+                    chainageMeters = chainage,
+                    visibleTerrainChunks = terrain.VisibleTerrainChunks,
+                    visibleNearTerrainChunks = terrain.VisibleNearTerrainChunks,
+                    visibleFarTerrainChunks = terrain.VisibleFarTerrainChunks,
+                    backdropPilotStartMeters = backdrop?.PilotStartMeters,
+                    backdropPilotEndMeters = backdrop?.PilotEndMeters,
+                    backdropDistanceToPilotMeters = backdrop?.LastDistanceToPilotMeters,
+                    backdropMidCoverageRadiusMeters = backdrop?.MidCoverageRadiusMeters,
+                    backdropFarCoverageRadiusMeters = backdrop?.FarCoverageRadiusMeters,
+                    visibleBackdropMeshes,
+                    aiRiders = world.GetDiagnosticState().AiRiders,
+                    screenshot = IsHeadless ? null : $"{route.Id}-{chainage:F0}m.png"
+                });
+            }
+        }
+        finally
+        {
+            world.SetProcess(wasProcessing);
+        }
+        File.WriteAllText(Path.Combine(_output, $"{route.Id}-scenery-checkpoints.json"),
+            System.Text.Json.JsonSerializer.Serialize(observations,
+                new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        GD.Print($"[PackagedRouteSceneryReview] route={route.Id} chainages=" +
+            string.Join(',', requested.Select(value => value.ToString("F1", CultureInfo.InvariantCulture))) +
+            $" output={_output}");
+    }
+
     private static void UpdateSceneryForReview(RideWorldView world, double routeDistanceMeters)
     {
-        world.GetNode<LandmarkLayer>("RouteGeometry/RouteLandmarks").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<BuildingLayer>("RouteGeometry/RouteBuildings").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<VegetationLayer>("RouteGeometry/RouteVegetation").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<StreetFurnitureLayer>("RouteGeometry/RouteStreetFurniture").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<RoadMarkingLayer>("RouteGeometry/RoadMarkings").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<BackgroundStreetLayer>("RouteGeometry/BackgroundStreets").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<RouteSceneLayer>("RouteGeometry/VideoAuthoredScene").UpdateForRideDistance(routeDistanceMeters);
-        world.GetNode<TerrainLayer>("RouteGeometry/LINZTerrain").UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<LandmarkLayer>("RouteGeometry/RouteLandmarks")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<BuildingLayer>("RouteGeometry/RouteBuildings")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<VegetationLayer>("RouteGeometry/RouteVegetation")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<StreetFurnitureLayer>("RouteGeometry/RouteStreetFurniture")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<RoadMarkingLayer>("RouteGeometry/RoadMarkings")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<BackgroundStreetLayer>("RouteGeometry/BackgroundStreets")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<RouteSceneLayer>("RouteGeometry/VideoAuthoredScene")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<TerrainLayer>("RouteGeometry/LINZTerrain")?.UpdateForRideDistance(routeDistanceMeters);
+        world.GetNodeOrNull<EnvironmentBackdropLayer>("RouteGeometry/EnvironmentBackdrop")?
+            .UpdateForRideDistance(routeDistanceMeters);
     }
 
     private void Assert(bool condition, string message)

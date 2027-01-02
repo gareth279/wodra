@@ -112,6 +112,22 @@ jobs:
               $pineHillOutput -notmatch 'visible HUD speed, power, cadence, distance, and elapsed values update during the ride') {
             throw 'Production RideScreen HUD regression gate did not verify visible HUD at first playability and live ride values.'
           }
+          $env:WODRA_REVIEW_ROUTE_ID = 'otago-central-rail-trail-clyde-alexandra'
+          $env:WODRA_COLD_ONLY = '1'
+          $env:WODRA_REVIEW_CAPTURE_CHAINAGES = '0,4066.1,9500,9600,9800,10000,10100,10350,10519.627,10620.263,10725,10800,11100,11600,16135.5'
+          $terrainContinuityLog = "$env:RUNNER_TEMP\wodra-route-terrain-continuity-review.log"
+          & $env:GODOT_PATH --headless --path src/IndoorCycling.Game --scene res://Tests/PineHillRideScreenReviewTest.tscn --log-file $terrainContinuityLog
+          if ($LASTEXITCODE -ne 0) { throw 'Production route terrain continuity review failed.' }
+          $terrainContinuityOutput = Get-Content -LiteralPath $terrainContinuityLog -Raw
+          if ($terrainContinuityOutput -notmatch '\[PackagedRouteSceneryReview\].*chainages=' -or
+              $terrainContinuityOutput -notmatch 'regional terrain tiers follow spatial DEM coverage at 10519\.6 m' -or
+              $terrainContinuityOutput -notmatch 'regional terrain tiers follow spatial DEM coverage at 10620\.3 m' -or
+              $terrainContinuityOutput -match 'SCRIPT ERROR:|\[PineHillRideScreenReview\] FAIL:') {
+            throw 'Production route terrain continuity review did not verify regional coverage at the reported Rail Trail markers.'
+          }
+          Remove-Item Env:WODRA_REVIEW_ROUTE_ID -ErrorAction SilentlyContinue
+          Remove-Item Env:WODRA_COLD_ONLY -ErrorAction SilentlyContinue
+          Remove-Item Env:WODRA_REVIEW_CAPTURE_CHAINAGES -ErrorAction SilentlyContinue
           Remove-Item Env:WODRA_REVIEW_OUTPUT -ErrorAction SilentlyContinue
           Remove-Item Env:WODRA_ROUTE_AUDIT_BUILTIN_ONLY -ErrorAction SilentlyContinue
           Remove-Item Env:WODRA_REVIEW_DEVELOPER_MODE -ErrorAction SilentlyContinue
