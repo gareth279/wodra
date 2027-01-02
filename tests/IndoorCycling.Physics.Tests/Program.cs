@@ -68,6 +68,7 @@ var tests = new (string Name, Action Run)[]
     ,("EOS client configuration reports missing and malformed sources safely", EosConfigurationValidation)
     ,("Packaged route directory resolves relative to the exported application", PackagedRouteDirectoryResolution)
     ,("Route browser filters and sorts actual route metadata", RouteBrowseFiltersAndSorts)
+    ,("Route gradient lookup preserves interpolation without repeated route scans or allocations", RouteGradientLookupPreservesInterpolationAndBoundsAllocations)
     ,("Route favourites persist by stable ID and isolate profiles", RouteFavoritesPersistAndIsolateProfiles)
     ,("Controller preference defaults to auto-detect and round-trips in settings JSON", ControllerDevicePreferencePersists)
     ,("Settings returns to its connection caller only before an active ride", SettingsReturnRespectsEntryContext)
@@ -1685,6 +1686,54 @@ static void RouteBrowseFiltersAndSorts()
         throw new Exception("Ascent sorting should use actual route ascent metadata.");
     if (RouteBrowsePolicy.Apply(routes, new RouteBrowseFilter("no match")).Count != 0)
         throw new Exception("Unmatched route search should produce an empty result.");
+}
+
+static void RouteGradientLookupPreservesInterpolationAndBoundsAllocations()
+{
+    var points = new[]
+    {
+        new RoutePoint(100, 1, 2, 10, GradientPercent: 10),
+        new RoutePoint(50, 5, 10, 50, GradientPercent: 2),
+        new RoutePoint(0, 0, 0, 0, GradientPercent: 0),
+        new RoutePoint(50, 10, 20, 100, GradientPercent: 8)
+    };
+    var route = new RouteDefinition("gradient-index", "Gradient Index", "test route", 120,
+        [new RouteSegment(0, 120, 0, "test")], points);
+    var equalityProbe = route with { };
+    Near(1, route.GetGradientAt(25), 1e-9);
+    Near(8, route.GetGradientAt(50), 1e-9);
+    Near(9, route.GetGradientAt(75), 1e-9);
+    Near(10, route.GetGradientAt(110), 1e-9);
+    Near(.2, route.GetGradientAt(125), 1e-9);
+    var interpolatedSample = route.GetSampleAt(25);
+    Near(2.5, interpolatedSample.Latitude!.Value, 1e-9);
+    Near(5, interpolatedSample.Longitude!.Value, 1e-9);
+    Near(25, interpolatedSample.ElevationMeters!.Value, 1e-9);
+    var duplicateSample = route.GetSampleAt(50);
+    Near(10, duplicateSample.Latitude!.Value, 1e-9);
+    Near(20, duplicateSample.Longitude!.Value, 1e-9);
+    Near(100, duplicateSample.ElevationMeters!.Value, 1e-9);
+
+    var replaced = route with
+    {
+        Points = new[]
+        {
+            new RoutePoint(0, 0, 0, 0, GradientPercent: 4),
+            new RoutePoint(50, 0, 0, 0, GradientPercent: 8),
+            new RoutePoint(100, 0, 0, 0, GradientPercent: 12)
+        }
+    };
+    Near(6, replaced.GetGradientAt(25), 1e-9);
+
+    _ = route.GetGradientAt(25); // Warm the per-route point-index cache before measuring the hot path.
+    if (!route.Equals(equalityProbe))
+        throw new Exception("Warming the point-index cache changed route record equality.");
+    var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+    var sum = 0d;
+    for (var sample = 0; sample < 5000; sample++) sum += route.GetGradientAt(sample % 119);
+    var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+    if (!double.IsFinite(sum) || allocatedBytes > 4096)
+        throw new Exception($"Cached gradient sampling allocated {allocatedBytes} bytes across 5,000 calls.");
 }
 
 static void RouteFavoritesPersistAndIsolateProfiles()

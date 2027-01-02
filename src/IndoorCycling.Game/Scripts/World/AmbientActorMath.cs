@@ -242,21 +242,68 @@ public static class AmbientTrafficFollowingMath
     /// <summary>Predicts the vehicle and each obstacle along their actual curved paths.</summary>
     public static float TargetSpeed(AmbientActorPath path, double distanceAlongPathMeters,
         float laneOffsetMeters, float cruiseSpeedMetersPerSecond, IReadOnlyList<AmbientTrafficRider> obstacles)
+        => TargetSpeedCore(path, distanceAlongPathMeters, laneOffsetMeters, cruiseSpeedMetersPerSecond,
+            obstacles, useSweptEnvelopeBroadPhase: true);
+
+    internal static float TargetSpeedWithoutSweptEnvelopeBroadPhase(AmbientActorPath path,
+        double distanceAlongPathMeters, float laneOffsetMeters, float cruiseSpeedMetersPerSecond,
+        IReadOnlyList<AmbientTrafficRider> obstacles) => TargetSpeedCore(path, distanceAlongPathMeters,
+            laneOffsetMeters, cruiseSpeedMetersPerSecond, obstacles, useSweptEnvelopeBroadPhase: false);
+
+    private static float TargetSpeedCore(AmbientActorPath path, double distanceAlongPathMeters,
+        float laneOffsetMeters, float cruiseSpeedMetersPerSecond, IReadOnlyList<AmbientTrafficRider> obstacles,
+        bool useSweptEnvelopeBroadPhase)
     {
         if (!path.IsUsable || !double.IsFinite(distanceAlongPathMeters)
             || !float.IsFinite(cruiseSpeedMetersPerSecond) || cruiseSpeedMetersPerSecond <= 0) return 0;
         var (position, heading) = path.SampleLane(distanceAlongPathMeters, laneOffsetMeters);
         var target = TargetSpeed(position, heading, cruiseSpeedMetersPerSecond, obstacles);
+        if (obstacles.Count == 0) return Math.Max(0, target);
         var samples = Math.Max(1, (int)Math.Ceiling(MaximumConflictLookAheadSeconds / ConflictSampleSeconds));
+        Span<PredictedVehiclePose> vehiclePath = stackalloc PredictedVehiclePose[samples];
+        var pathMinimum = position;
+        var pathMaximum = position;
+        var canUseSweptEnvelopeBroadPhase = useSweptEnvelopeBroadPhase && Finite(position);
         for (var sample = 1; sample <= samples; sample++)
         {
             var seconds = sample * ConflictSampleSeconds;
             var pathDistance = AmbientActorMath.AdvancePathDistance(path, distanceAlongPathMeters,
                 cruiseSpeedMetersPerSecond, seconds, paused: false);
             var (carPosition, carHeading) = path.SampleLane(pathDistance, laneOffsetMeters);
-            if (!AmbientActorMath.IsValidTransform(carPosition, carHeading)) continue;
-            foreach (var obstacle in obstacles)
+            vehiclePath[sample - 1] = new PredictedVehiclePose(seconds, pathDistance, carPosition, carHeading);
+            if (!Finite(carPosition)) canUseSweptEnvelopeBroadPhase = false;
+            else
             {
+                pathMinimum = Vector3.Min(pathMinimum, carPosition);
+                pathMaximum = Vector3.Max(pathMaximum, carPosition);
+            }
+        }
+
+        // Build one conservative swept path bound for the car. Obstacles whose complete
+        // predicted envelope cannot enter that bound never reach the exact SAT checks.
+        // Keep the first 256 flags on the stack; unusually large multiplayer groups simply
+        // continue through the original exact checks after that point.
+        Span<bool> mayOverlapPath = stackalloc bool[Math.Min(obstacles.Count, 256)];
+        if (canUseSweptEnvelopeBroadPhase)
+        {
+            for (var obstacleIndex = 0; obstacleIndex < mayOverlapPath.Length; obstacleIndex++)
+                mayOverlapPath[obstacleIndex] = SweptEnvelopeMayOverlap(pathMinimum, pathMaximum,
+                    obstacles[obstacleIndex]);
+        }
+
+        for (var sampleIndex = 0; sampleIndex < vehiclePath.Length; sampleIndex++)
+        {
+            var vehiclePose = vehiclePath[sampleIndex];
+            var seconds = vehiclePose.TimeSeconds;
+            var pathDistance = vehiclePose.PathDistanceMeters;
+            var carPosition = vehiclePose.Position;
+            var carHeading = vehiclePose.Heading;
+            if (!AmbientActorMath.IsValidTransform(carPosition, carHeading)) continue;
+            for (var obstacleIndex = 0; obstacleIndex < obstacles.Count; obstacleIndex++)
+            {
+                if (canUseSweptEnvelopeBroadPhase && obstacleIndex < mayOverlapPath.Length
+                    && !mayOverlapPath[obstacleIndex]) continue;
+                var obstacle = obstacles[obstacleIndex];
                 var obstaclePose = obstacle.PoseAt(seconds);
                 if (!AmbientActorEnvelopeMath.Overlaps(carPosition, carHeading,
                         AmbientActorEnvelopeMath.CarLengthMeters, AmbientActorEnvelopeMath.CarWidthMeters,
@@ -284,6 +331,80 @@ public static class AmbientTrafficFollowingMath
         }
         return Math.Max(0, target);
     }
+
+    private static bool SweptEnvelopeMayOverlap(Vector3 vehicleMinimum, Vector3 vehicleMaximum,
+        AmbientTrafficRider obstacle)
+    {
+        if (!Finite(vehicleMinimum) || !Finite(vehicleMaximum)
+            || !float.IsFinite(obstacle.LengthMeters) || !float.IsFinite(obstacle.WidthMeters)
+            || !float.IsFinite(obstacle.HeightMeters) || obstacle.LengthMeters < 0
+            || obstacle.WidthMeters < 0 || obstacle.HeightMeters < 0) return true;
+
+        var obstacleMinimum = obstacle.Position;
+        var obstacleMaximum = obstacle.Position;
+        if (!Finite(obstacle.Position)) return true;
+        if (obstacle.Prediction is { Count: > 0 } prediction)
+        {
+            var previousTime = double.NegativeInfinity;
+            var lastIncluded = default(AmbientTrafficPose);
+            var hasLastIncluded = false;
+            for (var sample = 0; sample < prediction.Count; sample++)
+            {
+                var point = prediction[sample];
+                if (!double.IsFinite(point.TimeSeconds) || point.TimeSeconds < previousTime
+                    || !Finite(point.Position)) return true;
+                previousTime = point.TimeSeconds;
+                obstacleMinimum = Vector3.Min(obstacleMinimum, point.Position);
+                obstacleMaximum = Vector3.Max(obstacleMaximum, point.Position);
+                lastIncluded = point;
+                hasLastIncluded = true;
+                // PoseAt interpolates between stored samples. Include the first endpoint
+                // after the query horizon so the final interpolated interval is enclosed.
+                if (point.TimeSeconds > MaximumConflictLookAheadSeconds) break;
+            }
+            if (hasLastIncluded && lastIncluded.TimeSeconds < MaximumConflictLookAheadSeconds)
+            {
+                if (!float.IsFinite(obstacle.SpeedMetersPerSecond) || !Finite(lastIncluded.Forward)) return true;
+                var extra = Math.Max(0, MaximumConflictLookAheadSeconds - lastIncluded.TimeSeconds);
+                var endpoint = lastIncluded.Position + HorizontalUnit(lastIncluded.Forward)
+                    * (Math.Max(0, obstacle.SpeedMetersPerSecond) * (float)extra);
+                if (!Finite(endpoint)) return true;
+                obstacleMinimum = Vector3.Min(obstacleMinimum, endpoint);
+                obstacleMaximum = Vector3.Max(obstacleMaximum, endpoint);
+            }
+        }
+        else
+        {
+            if (!float.IsFinite(obstacle.SpeedMetersPerSecond) || !Finite(obstacle.Forward)) return true;
+            var speed = Math.Max(0, obstacle.SpeedMetersPerSecond);
+            var end = obstacle.Position + HorizontalUnit(obstacle.Forward)
+                * (speed * MaximumConflictLookAheadSeconds);
+            if (!Finite(end)) return true;
+            obstacleMinimum = Vector3.Min(obstacleMinimum, end);
+            obstacleMaximum = Vector3.Max(obstacleMaximum, end);
+        }
+
+        var vehicleHalfLength = AmbientActorEnvelopeMath.CarLengthMeters * .5f;
+        var vehicleHalfWidth = AmbientActorEnvelopeMath.CarWidthMeters * .5f;
+        var obstacleHalfLength = obstacle.LengthMeters * .5f;
+        var obstacleHalfWidth = obstacle.WidthMeters * .5f;
+        var vehicleRadius = MathF.Sqrt(vehicleHalfLength * vehicleHalfLength + vehicleHalfWidth * vehicleHalfWidth);
+        var obstacleRadius = MathF.Sqrt(obstacleHalfLength * obstacleHalfLength + obstacleHalfWidth * obstacleHalfWidth);
+        var horizontalReach = vehicleRadius + obstacleRadius + AmbientActorEnvelopeMath.SafetyMarginMeters;
+        if (vehicleMaximum.X + horizontalReach < obstacleMinimum.X
+            || obstacleMaximum.X + horizontalReach < vehicleMinimum.X
+            || vehicleMaximum.Z + horizontalReach < obstacleMinimum.Z
+            || obstacleMaximum.Z + horizontalReach < vehicleMinimum.Z) return false;
+
+        var vehicleTop = vehicleMaximum.Y + AmbientActorEnvelopeMath.CarHeightMeters
+            + AmbientActorEnvelopeMath.SafetyMarginMeters;
+        var obstacleTop = obstacleMaximum.Y + Math.Max(0, obstacle.HeightMeters)
+            + AmbientActorEnvelopeMath.SafetyMarginMeters;
+        return vehicleTop >= obstacleMinimum.Y && obstacleTop >= vehicleMinimum.Y;
+    }
+
+    private readonly record struct PredictedVehiclePose(double TimeSeconds, double PathDistanceMeters,
+        Vector3 Position, Vector3 Heading);
 
     public static float ApproachSpeed(float currentSpeedMetersPerSecond, float targetSpeedMetersPerSecond, double deltaSeconds)
     {

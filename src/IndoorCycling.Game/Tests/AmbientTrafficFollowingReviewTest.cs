@@ -19,6 +19,7 @@ public partial class AmbientTrafficFollowingReviewTest : Node
 		try
 		{
 			VerifyTrafficOverlapFastPath();
+			VerifySweptEnvelopeBroadPhaseMatchesReference();
 			var following = RunVehicleScenario(roadWidthMeters: 5.8, Straight, addGroup: true);
 			if (following.Passed || following.MinimumClearance < -.02f
 				|| Math.Abs(following.FinalSpeed - 5) > .2f || following.FinalGap is < 16 or > 24)
@@ -102,6 +103,65 @@ public partial class AmbientTrafficFollowingReviewTest : Node
 				|| NVector3.Distance(expected.Forward, actual.Forward) > 1e-6f)
 				throw new InvalidOperationException($"Fixed-step traffic prediction changed interpolation at t={seconds:F3}s.");
 		}
+	}
+
+	private void VerifySweptEnvelopeBroadPhaseMatchesReference()
+	{
+		var random = new Random(106203);
+		var paths = new[]
+		{
+			new AmbientActorPath(AmbientActorKind.Car, 1062, 1, Straight,
+				new AmbientSpeedRange(7, 13), roadWidthMeters: 5.8, baseLaneOffsetMeters: 1.7f),
+			new AmbientActorPath(AmbientActorKind.Car, 1063, 1, Bend,
+				new AmbientSpeedRange(7, 13), roadWidthMeters: 7.5, baseLaneOffsetMeters: -1.7f)
+		};
+		for (var scenario = 0; scenario < 300; scenario++)
+		{
+			var vehiclePath = paths[random.Next(paths.Length)];
+			var vehicleDistance = 20 + random.NextDouble() * (vehiclePath.LengthMeters - 250);
+			var lane = (float)(random.NextDouble() * 4 - 2);
+			var cruiseSpeed = (float)(5 + random.NextDouble() * 10);
+			var obstacles = new List<AmbientTrafficRider>(random.Next(1, 48));
+			for (var obstacleIndex = 0; obstacleIndex < obstacles.Capacity; obstacleIndex++)
+			{
+				var obstaclePath = paths[random.Next(paths.Length)];
+				var obstacleDistance = 20 + random.NextDouble() * (obstaclePath.LengthMeters - 250);
+				var obstacleSpeed = (float)(random.NextDouble() * 13);
+				var obstacleLane = (float)(random.NextDouble() * 5 - 2.5);
+				var rider = CreatePathRider(obstaclePath, $"swept-{scenario}-{obstacleIndex}",
+					obstacleDistance, obstacleSpeed, obstacleLane) with
+				{
+					PredictionSampleSeconds = AmbientTrafficFollowingMath.PredictionSampleSeconds
+				};
+				if ((scenario + obstacleIndex) % 3 == 0)
+				{
+					var offset = new NVector3(800, 12, -650);
+					var shiftedPrediction = rider.Prediction!.Select(point => point with
+					{
+						Position = point.Position + offset
+					}).ToArray();
+					rider = rider with { Position = rider.Position + offset, Prediction = shiftedPrediction };
+				}
+				obstacles.Add(rider);
+			}
+
+			var exact = AmbientTrafficFollowingMath.TargetSpeedWithoutSweptEnvelopeBroadPhase(
+				vehiclePath, vehicleDistance, lane, cruiseSpeed, obstacles);
+			var filtered = AmbientTrafficFollowingMath.TargetSpeed(
+				vehiclePath, vehicleDistance, lane, cruiseSpeed, obstacles);
+			if (exact != filtered)
+				throw new InvalidOperationException($"Swept traffic broad phase changed target speed at scenario {scenario}: exact={exact:F6}m/s filtered={filtered:F6}m/s.");
+		}
+
+		var overflowGroup = Enumerable.Range(0, 300)
+			.Select(index => CreatePathRider(paths[index % paths.Length], $"overflow-{index}",
+				30 + index * 2.5, 7, index % 2 == 0 ? 1.7f : -1.7f))
+			.ToArray();
+		var expected = AmbientTrafficFollowingMath.TargetSpeedWithoutSweptEnvelopeBroadPhase(
+			paths[0], 100, 1.7f, 12, overflowGroup);
+		var actual = AmbientTrafficFollowingMath.TargetSpeed(paths[0], 100, 1.7f, 12, overflowGroup);
+		if (expected != actual)
+			throw new InvalidOperationException($"Large traffic groups changed target speed: exact={expected:F6}m/s filtered={actual:F6}m/s.");
 	}
 
 	private void VerifyFollowingHeadwayControl()
