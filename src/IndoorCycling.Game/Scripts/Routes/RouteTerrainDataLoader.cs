@@ -15,6 +15,7 @@ public sealed record RouteTerrainData(string Id, string SourceDataset, string So
     int NoDataCells, int InterpolatedVertices, RouteTerrainChunkData[] Chunks)
 {
     public double FarSpacingMeters { get; init; }
+    public double MidRadiusMeters { get; init; }
     public double FarRadiusMeters { get; init; }
     public double MidSpacingMeters { get; init; }
     public double NearRadiusMeters { get; init; }

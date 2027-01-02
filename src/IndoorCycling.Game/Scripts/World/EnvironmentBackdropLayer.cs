@@ -9,12 +9,18 @@ public partial class EnvironmentBackdropLayer : Node3D
 {
     private VisualRoute? _route;
     private readonly List<MeshInstance3D> _meshes = [];
+    private System.Numerics.Vector2[] _pilotRoutePoints = [];
     private double _pilotStartMeters;
     private double _pilotEndMeters;
+    private double _midCoverageRadiusMeters;
+    private double _farCoverageRadiusMeters;
 
     public string BiomeProfile { get; private set; } = "";
     public double PilotStartMeters => _pilotStartMeters;
     public double PilotEndMeters => _pilotEndMeters;
+    public double MidCoverageRadiusMeters => _midCoverageRadiusMeters;
+    public double FarCoverageRadiusMeters => _farCoverageRadiusMeters;
+    public double LastDistanceToPilotMeters { get; private set; }
     public int TriangleCount { get; private set; }
     public int OverlapTrianglesRemoved { get; private set; }
     public double BuildMilliseconds { get; private set; }
@@ -23,24 +29,45 @@ public partial class EnvironmentBackdropLayer : Node3D
         double localTerrainCoverageRadiusMeters = 0)
     {
         var data = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly, resourceName, routeId);
-        if (data is null || data.FarChunks.Length == 0 || data.BiomeProfile is not ("woodland" or "dryland")
+        if (data is null || (data.FarChunks.Length == 0 && data.MidChunks.Length == 0)
+            || data.BiomeProfile is not ("woodland" or "dryland")
             || data.PilotSectionStartMeters is not { } start || data.PilotSectionEndMeters is not { } end)
             return false;
+        var pilotRoutePoints = route.Samples
+            .Where(sample => sample.DistanceMeters >= start - 12 && sample.DistanceMeters <= end + 12)
+            .Select(sample => new System.Numerics.Vector2(sample.Position.X, sample.Position.Z))
+            .ToArray();
+        if (pilotRoutePoints.Length < 2) return false;
 
         var timer = Stopwatch.StartNew();
-        var farChunks = data.FarChunks.ToDictionary(chunk => chunk.Id, StringComparer.Ordinal);
-        var edgeFadeWeights = data.FarChunks.ToDictionary(chunk => chunk.Id,
-            chunk => BuildEdgeFadeWeights(chunk), StringComparer.Ordinal);
-        var farZones = data.FarChunks.Select(chunk => new TerrainZoneChunk(chunk,
-            data.FarSpacingMeters, data.FarVerticalBiasMeters, ApplyRoadClearance: false)).ToArray();
-        var farBuild = TerrainMeshGeometry.Build(data, route.Samples, farZones);
-        farBuild = ExcludeLocalTerrainOverlap(farBuild, data.FarChunks, data.FarSpacingMeters,
-            route.Samples, localTerrainCoverageRadiusMeters, out var farOverlapTrianglesRemoved);
+        var midCoverageRadius = data.MidChunks.Length > 0 && data.MidRadiusMeters > 0
+            ? Math.Max(0, data.MidRadiusMeters + data.TransitionOverlapMeters * .5)
+            : 0;
+        var farCoverageRadius = data.FarChunks.Length > 0 ? Math.Max(0, data.FarRadiusMeters) : 0;
+        // A sidecar may disable a tier when its finite mask cannot form a convincing horizon.
+        // Avoid building a hidden mesh for a tier that has no supported visibility radius.
+        if (midCoverageRadius <= 0 && farCoverageRadius <= 0) return false;
+
+        TerrainMeshBuildResult? farBuild = null;
+        Dictionary<string, RouteTerrainChunkData>? farChunks = null;
+        Dictionary<string, float[]>? edgeFadeWeights = null;
+        var farOverlapTrianglesRemoved = 0;
+        if (farCoverageRadius > 0 && data.FarChunks.Length > 0)
+        {
+            farChunks = data.FarChunks.ToDictionary(chunk => chunk.Id, StringComparer.Ordinal);
+            edgeFadeWeights = data.FarChunks.ToDictionary(chunk => chunk.Id,
+                chunk => BuildEdgeFadeWeights(chunk), StringComparer.Ordinal);
+            var farZones = data.FarChunks.Select(chunk => new TerrainZoneChunk(chunk,
+                data.FarSpacingMeters, data.FarVerticalBiasMeters, ApplyRoadClearance: false)).ToArray();
+            farBuild = TerrainMeshGeometry.Build(data, route.Samples, farZones);
+            farBuild = ExcludeLocalTerrainOverlap(farBuild, data.FarChunks, data.FarSpacingMeters,
+                route.Samples, localTerrainCoverageRadiusMeters, out farOverlapTrianglesRemoved);
+        }
         TerrainMeshBuildResult? midBuild = null;
         Dictionary<string, RouteTerrainChunkData>? midChunks = null;
         Dictionary<string, float[]>? midEdgeFadeWeights = null;
         var midOverlapTrianglesRemoved = 0;
-        if (data.MidChunks.Length > 0)
+        if (midCoverageRadius > 0 && data.MidChunks.Length > 0)
         {
             midChunks = data.MidChunks.ToDictionary(chunk => chunk.Id, StringComparer.Ordinal);
             midEdgeFadeWeights = data.MidChunks.ToDictionary(chunk => chunk.Id,
@@ -76,13 +103,17 @@ public partial class EnvironmentBackdropLayer : Node3D
             AddTerrainBuild(midRoot, material, midBuild, midChunks, midEdgeFadeWeights,
                 data.MidSpacingMeters, data, horizonTint, ref horizonFadeVertices);
         var farRoot = new ArrayMesh();
-        AddTerrainBuild(farRoot, material, farBuild, farChunks, edgeFadeWeights,
-            data.FarSpacingMeters, data, horizonTint, ref horizonFadeVertices);
+        if (farBuild is not null && farChunks is not null && edgeFadeWeights is not null)
+            AddTerrainBuild(farRoot, material, farBuild, farChunks, edgeFadeWeights,
+                data.FarSpacingMeters, data, horizonTint, ref horizonFadeVertices);
         if (midRoot.GetSurfaceCount() == 0 && farRoot.GetSurfaceCount() == 0) return false;
 
         _route = route;
         _pilotStartMeters = Math.Clamp(start, 0, route.LengthMeters);
         _pilotEndMeters = Math.Clamp(end, _pilotStartMeters, route.LengthMeters);
+        _pilotRoutePoints = pilotRoutePoints;
+        _midCoverageRadiusMeters = midCoverageRadius;
+        _farCoverageRadiusMeters = farCoverageRadius;
         BiomeProfile = data.BiomeProfile;
         if (midRoot.GetSurfaceCount() > 0)
         {
@@ -114,6 +145,7 @@ public partial class EnvironmentBackdropLayer : Node3D
         BuildMilliseconds = timer.Elapsed.TotalMilliseconds;
         GD.Print($"[EnvironmentBackdrop] route={routeId} biome={BiomeProfile} " +
             $"pilotSection={_pilotStartMeters:F0}-{_pilotEndMeters:F0}m " +
+            $"spatialCoverageMid={_midCoverageRadiusMeters:F0}m spatialCoverageFar={_farCoverageRadiusMeters:F0}m " +
             $"midChunks={data.MidChunks.Length} midSpacing={data.MidSpacingMeters:F0}m " +
             $"farChunks={data.FarChunks.Length} farSpacing={data.FarSpacingMeters:F0}m triangles={TriangleCount} " +
             $"overlapTrianglesRemoved={OverlapTrianglesRemoved} horizonFadeVertices={horizonFadeVertices} " +
@@ -361,14 +393,39 @@ public partial class EnvironmentBackdropLayer : Node3D
     public void UpdateForRideDistance(double distanceMeters)
     {
         if (_meshes.Count == 0 || _route is null) return;
-        var margin = Math.Min(250.0, Math.Max(80.0, (_pilotEndMeters - _pilotStartMeters) * .25));
         var distance = _route.LengthMeters > 0
             ? ((_route.IsPointToPoint || distanceMeters < _route.LengthMeters)
                 ? Math.Clamp(distanceMeters, 0, _route.LengthMeters)
                 : distanceMeters % _route.LengthMeters)
             : 0;
-        var visible = distance >= _pilotStartMeters - margin && distance <= _pilotEndMeters + margin;
-        foreach (var mesh in _meshes) mesh.Visible = visible;
+        var routePosition = _route.GetPoseAtDistance(distance).Position;
+        var distanceToPilot = DistanceToPilotSection(routePosition.X, routePosition.Z);
+        LastDistanceToPilotMeters = distanceToPilot;
+        foreach (var mesh in _meshes)
+        {
+            var isMidTier = mesh.Name == "MidBackdrop";
+            var coverageRadius = isMidTier ? _midCoverageRadiusMeters : _farCoverageRadiusMeters;
+            mesh.Visible = coverageRadius > 0 && distanceToPilot <= coverageRadius;
+        }
+    }
+
+    private double DistanceToPilotSection(float x, float z)
+    {
+        var point = new System.Numerics.Vector2(x, z);
+        var minimumSquared = double.PositiveInfinity;
+        for (var i = 1; i < _pilotRoutePoints.Length; i++)
+        {
+            var a = _pilotRoutePoints[i - 1];
+            var b = _pilotRoutePoints[i];
+            var segment = b - a;
+            var lengthSquared = segment.LengthSquared();
+            var amount = lengthSquared > 1e-8f
+                ? Math.Clamp(System.Numerics.Vector2.Dot(point - a, segment) / lengthSquared, 0, 1)
+                : 0;
+            var nearest = a + segment * (float)amount;
+            minimumSquared = Math.Min(minimumSquared, System.Numerics.Vector2.DistanceSquared(point, nearest));
+        }
+        return double.IsFinite(minimumSquared) ? Math.Sqrt(minimumSquared) : double.PositiveInfinity;
     }
 
     private static float StableVariation(float x, float z)

@@ -210,8 +210,6 @@ public sealed class RouteSceneryLayer
         ImageTexture? biomeMap = null, Vector4 biomeBounds = default)
     {
         var normalized = NormalizeQuality(quality);
-        var preservePilotTrailShader = root.GetNodeOrNull<EnvironmentBackdropLayer>("EnvironmentBackdrop")
-            is { BiomeProfile: "woodland" or "dryland" };
         float texelMetres = normalized == "high" ? 3f : normalized == "low" ? 5f : 4f;
         foreach (var item in root.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
         {
@@ -224,8 +222,7 @@ public sealed class RouteSceneryLayer
                 // Pilot ribbons keep their feathered, textured shader. Replacing
                 // it with the shared opaque material erased the actual fade and
                 // left a crisp strip on the otherwise continuous ground.
-                if (preservePilotTrailShader
-                    && item.MaterialOverride is ShaderMaterial trailMaterial
+                if (item.MaterialOverride is ShaderMaterial trailMaterial
                     && trailMaterial.Shader?.ResourcePath
                         == "res://Assets/World/VisualStudy/trail_surface.gdshader")
                 {
