@@ -643,6 +643,23 @@ public partial class PineHillRideScreenReviewTest : Node
         if (requested.Any(distance => !double.IsFinite(distance) || distance < 0 || distance > route.DistanceMeters))
             throw new ArgumentOutOfRangeException(nameof(requested), "Scenery review chainages must fit the selected route.");
 
+        var backdropData = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly,
+            $"Wodra.GameData.Routes.{route.Id}.environment-backdrop.json", route.Id);
+        var authoredMidCoverageRadius = backdropData is { MidChunks.Length: > 0, MidRadiusMeters: > 0 }
+            ? Math.Max(0, backdropData.MidRadiusMeters + backdropData.TransitionOverlapMeters * .5)
+            : 0;
+        var authoredFarCoverageRadius = Math.Max(0, backdropData?.FarRadiusMeters ?? 0);
+        var hasBackdropCoveragePolicy = backdropData is not null
+            && ((backdropData.FarChunks.Length > 0 && authoredFarCoverageRadius > 0)
+                || (backdropData.MidChunks.Length > 0 && authoredMidCoverageRadius > 0))
+            && backdropData.BiomeProfile is "woodland" or "dryland"
+            && backdropData.PilotSectionStartMeters is not null
+            && backdropData.PilotSectionEndMeters is not null;
+        if (route.Id == "otago-central-rail-trail-clyde-alexandra")
+            Assert(backdropData is { MidChunks.Length: > 0, FarChunks.Length: > 0 }
+                && authoredMidCoverageRadius <= 0 && authoredFarCoverageRadius <= 0,
+                "Rail Trail keeps both finite regional DEM tiers disabled because their masks leave gaps below the rendered horizon");
+
         var wasProcessing = world.IsProcessing();
         var observations = new List<object>(requested.Length);
         world.SetProcess(false);
@@ -655,8 +672,8 @@ public partial class PineHillRideScreenReviewTest : Node
                     await CaptureSourceStyleView(world, $"{route.Id}-{chainage:F0}m.png", chainage, 0);
                 var terrain = world.GetNode<TerrainLayer>("RouteGeometry/LINZTerrain");
                 var backdrop = world.GetNodeOrNull<EnvironmentBackdropLayer>("RouteGeometry/EnvironmentBackdrop");
-                Assert(backdrop is not null && backdrop.FarCoverageRadiusMeters > 0,
-                    $"{route.Name} loads its authored regional terrain coverage");
+                Assert((backdrop is not null) == hasBackdropCoveragePolicy,
+                    $"{route.Name} instantiates a regional backdrop only when its authored horizon coverage is enabled");
                 if (terrain.VisibleTerrainChunks <= 0)
                     throw new InvalidOperationException($"No local terrain is visible at {chainage:F1} m.");
                 var visibleBackdropMeshes = backdrop?.GetChildren().OfType<MeshInstance3D>()
@@ -669,7 +686,8 @@ public partial class PineHillRideScreenReviewTest : Node
                 Assert(visibleBackdropMeshes == expectedBackdropMeshes,
                     $"regional terrain tiers follow spatial DEM coverage at {chainage:F1} m " +
                     $"(pilotDistance={backdrop?.LastDistanceToPilotMeters:F0} m, " +
-                    $"mid={backdrop?.MidCoverageRadiusMeters:F0} m, far={backdrop?.FarCoverageRadiusMeters:F0} m, " +
+                    $"mid={backdrop?.MidCoverageRadiusMeters ?? authoredMidCoverageRadius:F0} m, " +
+                    $"far={backdrop?.FarCoverageRadiusMeters ?? authoredFarCoverageRadius:F0} m, " +
                     $"meshes={visibleBackdropMeshes})");
                 observations.Add(new
                 {
@@ -682,8 +700,8 @@ public partial class PineHillRideScreenReviewTest : Node
                     backdropPilotStartMeters = backdrop?.PilotStartMeters,
                     backdropPilotEndMeters = backdrop?.PilotEndMeters,
                     backdropDistanceToPilotMeters = backdrop?.LastDistanceToPilotMeters,
-                    backdropMidCoverageRadiusMeters = backdrop?.MidCoverageRadiusMeters,
-                    backdropFarCoverageRadiusMeters = backdrop?.FarCoverageRadiusMeters,
+                    backdropMidCoverageRadiusMeters = backdrop?.MidCoverageRadiusMeters ?? authoredMidCoverageRadius,
+                    backdropFarCoverageRadiusMeters = backdrop?.FarCoverageRadiusMeters ?? authoredFarCoverageRadius,
                     visibleBackdropMeshes,
                     aiRiders = world.GetDiagnosticState().AiRiders,
                     screenshot = IsHeadless ? null : $"{route.Id}-{chainage:F0}m.png"

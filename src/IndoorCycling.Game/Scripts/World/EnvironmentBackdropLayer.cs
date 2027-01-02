@@ -29,7 +29,8 @@ public partial class EnvironmentBackdropLayer : Node3D
         double localTerrainCoverageRadiusMeters = 0)
     {
         var data = RouteTerrainDataLoader.TryLoadEmbedded(typeof(RouteCatalog).Assembly, resourceName, routeId);
-        if (data is null || data.FarChunks.Length == 0 || data.BiomeProfile is not ("woodland" or "dryland")
+        if (data is null || (data.FarChunks.Length == 0 && data.MidChunks.Length == 0)
+            || data.BiomeProfile is not ("woodland" or "dryland")
             || data.PilotSectionStartMeters is not { } start || data.PilotSectionEndMeters is not { } end)
             return false;
         var pilotRoutePoints = route.Samples
@@ -39,19 +40,34 @@ public partial class EnvironmentBackdropLayer : Node3D
         if (pilotRoutePoints.Length < 2) return false;
 
         var timer = Stopwatch.StartNew();
-        var farChunks = data.FarChunks.ToDictionary(chunk => chunk.Id, StringComparer.Ordinal);
-        var edgeFadeWeights = data.FarChunks.ToDictionary(chunk => chunk.Id,
-            chunk => BuildEdgeFadeWeights(chunk), StringComparer.Ordinal);
-        var farZones = data.FarChunks.Select(chunk => new TerrainZoneChunk(chunk,
-            data.FarSpacingMeters, data.FarVerticalBiasMeters, ApplyRoadClearance: false)).ToArray();
-        var farBuild = TerrainMeshGeometry.Build(data, route.Samples, farZones);
-        farBuild = ExcludeLocalTerrainOverlap(farBuild, data.FarChunks, data.FarSpacingMeters,
-            route.Samples, localTerrainCoverageRadiusMeters, out var farOverlapTrianglesRemoved);
+        var midCoverageRadius = data.MidChunks.Length > 0 && data.MidRadiusMeters > 0
+            ? Math.Max(0, data.MidRadiusMeters + data.TransitionOverlapMeters * .5)
+            : 0;
+        var farCoverageRadius = data.FarChunks.Length > 0 ? Math.Max(0, data.FarRadiusMeters) : 0;
+        // A sidecar may disable a tier when its finite mask cannot form a convincing horizon.
+        // Avoid building a hidden mesh for a tier that has no supported visibility radius.
+        if (midCoverageRadius <= 0 && farCoverageRadius <= 0) return false;
+
+        TerrainMeshBuildResult? farBuild = null;
+        Dictionary<string, RouteTerrainChunkData>? farChunks = null;
+        Dictionary<string, float[]>? edgeFadeWeights = null;
+        var farOverlapTrianglesRemoved = 0;
+        if (farCoverageRadius > 0 && data.FarChunks.Length > 0)
+        {
+            farChunks = data.FarChunks.ToDictionary(chunk => chunk.Id, StringComparer.Ordinal);
+            edgeFadeWeights = data.FarChunks.ToDictionary(chunk => chunk.Id,
+                chunk => BuildEdgeFadeWeights(chunk), StringComparer.Ordinal);
+            var farZones = data.FarChunks.Select(chunk => new TerrainZoneChunk(chunk,
+                data.FarSpacingMeters, data.FarVerticalBiasMeters, ApplyRoadClearance: false)).ToArray();
+            farBuild = TerrainMeshGeometry.Build(data, route.Samples, farZones);
+            farBuild = ExcludeLocalTerrainOverlap(farBuild, data.FarChunks, data.FarSpacingMeters,
+                route.Samples, localTerrainCoverageRadiusMeters, out farOverlapTrianglesRemoved);
+        }
         TerrainMeshBuildResult? midBuild = null;
         Dictionary<string, RouteTerrainChunkData>? midChunks = null;
         Dictionary<string, float[]>? midEdgeFadeWeights = null;
         var midOverlapTrianglesRemoved = 0;
-        if (data.MidChunks.Length > 0)
+        if (midCoverageRadius > 0 && data.MidChunks.Length > 0)
         {
             midChunks = data.MidChunks.ToDictionary(chunk => chunk.Id, StringComparer.Ordinal);
             midEdgeFadeWeights = data.MidChunks.ToDictionary(chunk => chunk.Id,
@@ -87,18 +103,17 @@ public partial class EnvironmentBackdropLayer : Node3D
             AddTerrainBuild(midRoot, material, midBuild, midChunks, midEdgeFadeWeights,
                 data.MidSpacingMeters, data, horizonTint, ref horizonFadeVertices);
         var farRoot = new ArrayMesh();
-        AddTerrainBuild(farRoot, material, farBuild, farChunks, edgeFadeWeights,
-            data.FarSpacingMeters, data, horizonTint, ref horizonFadeVertices);
+        if (farBuild is not null && farChunks is not null && edgeFadeWeights is not null)
+            AddTerrainBuild(farRoot, material, farBuild, farChunks, edgeFadeWeights,
+                data.FarSpacingMeters, data, horizonTint, ref horizonFadeVertices);
         if (midRoot.GetSurfaceCount() == 0 && farRoot.GetSurfaceCount() == 0) return false;
 
         _route = route;
         _pilotStartMeters = Math.Clamp(start, 0, route.LengthMeters);
         _pilotEndMeters = Math.Clamp(end, _pilotStartMeters, route.LengthMeters);
         _pilotRoutePoints = pilotRoutePoints;
-        _midCoverageRadiusMeters = data.MidChunks.Length > 0
-            ? Math.Max(0, data.MidRadiusMeters + data.TransitionOverlapMeters * .5)
-            : 0;
-        _farCoverageRadiusMeters = Math.Max(0, data.FarRadiusMeters);
+        _midCoverageRadiusMeters = midCoverageRadius;
+        _farCoverageRadiusMeters = farCoverageRadius;
         BiomeProfile = data.BiomeProfile;
         if (midRoot.GetSurfaceCount() > 0)
         {
