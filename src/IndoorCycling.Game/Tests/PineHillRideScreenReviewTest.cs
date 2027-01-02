@@ -188,6 +188,8 @@ public partial class PineHillRideScreenReviewTest : Node
             var cadenceValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/PrimaryMetrics/CadenceMetric/Value");
             var distanceValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/SecondaryMetrics/DistanceMetric/Value");
             var elapsedValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/SecondaryMetrics/ElapsedMetric/Value");
+            var distanceAtFirstPlayableFrame = distanceValue.Text;
+            var elapsedAtFirstPlayableFrame = elapsedValue.Text;
             Assert(hud.IsVisibleInTree() && topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
                 && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree()
                 && new[] { speedValue, powerValue, cadenceValue, distanceValue, elapsedValue }.All(label => label.IsVisibleInTree()),
@@ -249,12 +251,8 @@ public partial class PineHillRideScreenReviewTest : Node
                 await Settle(1.1);
                 Assert(session.CurrentRideState.ElapsedSeconds > 0 && session.HasRideRecording,
                     "ride timer and FIT recorder both advance after the first playable frame");
-                Assert(double.TryParse(speedValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var routeSpeed) && routeSpeed > 0
-                    && int.TryParse(powerValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var routePower) && routePower > 0
-                    && int.TryParse(cadenceValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var routeCadence) && routeCadence > 0
-                    && double.TryParse(distanceValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var routeDistance) && routeDistance > 0
-                    && elapsedValue.Text != "00:00",
-                    "visible HUD speed, power, cadence, distance, and elapsed values update during the ride");
+                await AssertVisibleHudValuesUpdateAsync(speedValue, powerValue, cadenceValue, distanceValue, elapsedValue,
+                    distanceAtFirstPlayableFrame, elapsedAtFirstPlayableFrame);
                 hud.SetHudDisplayEnabled(false);
                 Assert(!topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
                     && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree(),
@@ -305,12 +303,8 @@ public partial class PineHillRideScreenReviewTest : Node
             await Settle(1.1);
             Assert(session.CurrentRideState.ElapsedSeconds > 0 && session.HasRideRecording,
                 "ride timer and FIT recorder both advance after the first playable frame");
-            Assert(double.TryParse(speedValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var shownSpeed) && shownSpeed > 0
-                && int.TryParse(powerValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var shownPower) && shownPower > 0
-                && int.TryParse(cadenceValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var shownCadence) && shownCadence > 0
-                && double.TryParse(distanceValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var shownDistance) && shownDistance > 0
-                && elapsedValue.Text != "00:00",
-                "visible HUD speed, power, cadence, distance, and elapsed values update during the ride");
+            await AssertVisibleHudValuesUpdateAsync(speedValue, powerValue, cadenceValue, distanceValue, elapsedValue,
+                distanceAtFirstPlayableFrame, elapsedAtFirstPlayableFrame);
             hud.SetHudDisplayEnabled(false);
             Assert(!topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
                 && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree(),
@@ -636,6 +630,32 @@ public partial class PineHillRideScreenReviewTest : Node
         _assertions++;
         if (!condition) throw new InvalidOperationException(message);
         GD.Print($"[PineHillRideScreenReview] PASS: {message}");
+    }
+
+    private async Task AssertVisibleHudValuesUpdateAsync(Label speedValue, Label powerValue, Label cadenceValue,
+        Label distanceValue, Label elapsedValue, string distanceAtFirstPlayableFrame, string elapsedAtFirstPlayableFrame)
+    {
+        var updateWait = Stopwatch.StartNew();
+        var updated = false;
+        double speed = 0;
+        var power = 0;
+        var cadence = 0;
+        while (updateWait.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            updated = double.TryParse(speedValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out speed) && speed > 0
+                && int.TryParse(powerValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out power) && power > 0
+                && int.TryParse(cadenceValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out cadence) && cadence > 0
+                && double.TryParse(distanceValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out _)
+                && distanceValue.Text != distanceAtFirstPlayableFrame
+                && elapsedValue.Text != elapsedAtFirstPlayableFrame;
+            if (updated) break;
+            await Frames(1);
+        }
+        Assert(updated,
+            $"visible HUD speed, power, cadence, distance, and elapsed values update during the ride " +
+            $"(speed={speedValue.Text}, power={powerValue.Text}, cadence={cadenceValue.Text}, " +
+            $"distance={distanceAtFirstPlayableFrame}→{distanceValue.Text}, " +
+            $"elapsed={elapsedAtFirstPlayableFrame}→{elapsedValue.Text})");
     }
 
     private async Task Frames(int count)
