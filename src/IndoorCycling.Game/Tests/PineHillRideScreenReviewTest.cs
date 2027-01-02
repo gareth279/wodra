@@ -77,8 +77,10 @@ public partial class PineHillRideScreenReviewTest : Node
                 Assert(!GameBootstrap.Settings.DebugModeEnabled,
                     "packaged route review starts with developer mode disabled");
 
-            var route = RouteCatalog.GetById("pine-hill-test")
-                ?? throw new InvalidOperationException("Pine Hill did not load from the normal route catalogue.");
+            var reviewRouteId = System.Environment.GetEnvironmentVariable("WODRA_REVIEW_ROUTE_ID")?.Trim();
+            if (string.IsNullOrWhiteSpace(reviewRouteId)) reviewRouteId = "pine-hill-test";
+            var route = RouteCatalog.GetById(reviewRouteId)
+                ?? throw new InvalidOperationException($"Review route '{reviewRouteId}' did not load from the normal route catalogue.");
             var routeSelection = screen.GetNode<RouteSelectionPanelController>("RouteSelectionPanel");
             var chooseRoute = startPanel.FindChildren("ChooseRouteButton", "Button", true, false)
                 .OfType<Button>().SingleOrDefault()
@@ -89,15 +91,20 @@ public partial class PineHillRideScreenReviewTest : Node
                 "normal pre-ride home opens route selection after profile setup");
             var choice = routeSelection.FindChildren("RouteChoice", "Button", true, false)
                 .OfType<Button>().SingleOrDefault(button => button.Text.StartsWith(route.Name + "\n", StringComparison.Ordinal))
-                ?? throw new InvalidOperationException("Pine Hill is missing from the default production route-selection catalogue.");
+                ?? throw new InvalidOperationException($"{route.Name} is missing from the default production route-selection catalogue.");
             choice.EmitSignal(BaseButton.SignalName.Pressed);
             var preview = routeSelection.GetNode<RouteElevationPreview>(
                 "PanelContainer/RouteBrowserMargin/RouteBrowserLayout/Content/Preview/RouteOverview");
             var elevation = routeSelection.GetNode<RouteElevationPreview>(
                 "PanelContainer/RouteBrowserMargin/RouteBrowserLayout/Content/Preview/ElevationProfile");
-            Assert(route.Name == "Pine Hill, Dunedin" && route.RouteType == "Loop"
-                && route.DistanceMeters is > 1310 and < 1340 && route.TotalAscentMeters is > 15 and < 50,
-                $"production Pine Hill metadata retains its canonical loop geometry ({route.DistanceMeters:F1} m, {route.TotalAscentMeters:F1} m ascent)");
+            if (route.Id == "pine-hill-test")
+                Assert(route.Name == "Pine Hill, Dunedin" && route.RouteType == "Loop"
+                    && route.DistanceMeters is > 1310 and < 1340 && route.TotalAscentMeters is > 15 and < 50,
+                    $"production Pine Hill metadata retains its canonical loop geometry ({route.DistanceMeters:F1} m, {route.TotalAscentMeters:F1} m ascent)");
+            else
+                Assert(route.RouteType is "Loop" or "Point-to-Point"
+                    && route.DistanceMeters > 0 && route.TotalAscentMeters >= 0,
+                    $"production route metadata retains its canonical geometry ({route.Name}, {route.DistanceMeters:F1} m, {route.TotalAscentMeters:F1} m ascent)");
             Assert(routeSelection.SelectedRouteId == route.Id && ReferenceEquals(preview.Route, route)
                 && ReferenceEquals(elevation.Route, route), "catalogue, route preview and elevation profile select the same package");
             var startRide = routeSelection.FindChildren("StartRide", "Button", true, false).OfType<Button>().Single();
@@ -107,6 +114,8 @@ public partial class PineHillRideScreenReviewTest : Node
             var loading = screen.GetNode<RouteLoadingScreenController>("RouteLoadingScreen");
             var session = screen.GetNode<RideSessionNode>("RideSessionNode");
             var world = screen.GetNode<RideWorldView>("RideWorldView");
+            var hud = screen.GetNode<HudController>("HudController");
+            hud.SetDebugMode(GameBootstrap.Settings.DebugModeEnabled);
 			var invalidRoute = route with { Id = "pine-hill-invalid-review", Name = "Invalid Pine Hill Review",
 				Environment = (RouteEnvironment)999 };
 			var invalidStart = await session.StartTrainerSessionAsync(invalidRoute);
@@ -128,9 +137,10 @@ public partial class PineHillRideScreenReviewTest : Node
 			var loadingRouteMetadata = loading.FindChildren("RouteMetadata", "Label", true, false).OfType<Label>().Single();
 			var loadingStage = loading.FindChildren("LoadingStage", "Label", true, false).OfType<Label>().Single();
 			var loadingTrainerStatus = loading.FindChildren("TrainerStatus", "Label", true, false).OfType<Label>().Single();
-			Assert(loadingRouteName.Text == route.Name && loadingRouteMetadata.Text.Contains("1.32 km", StringComparison.Ordinal)
+			Assert(loadingRouteName.Text == route.Name
+				&& loadingRouteMetadata.Text.Contains($"{route.DistanceMeters / 1000d:F2} km", StringComparison.Ordinal)
 				&& !string.IsNullOrWhiteSpace(loadingStage.Text),
-				"loading screen shows Pine Hill metadata and a meaningful current construction stage");
+				$"loading screen shows {route.Name} metadata and a meaningful current construction stage");
 			var telemetryWait = Stopwatch.StartNew();
 			while (!loadingTrainerStatus.Text.Contains("Trainer connected", StringComparison.Ordinal)
 				&& telemetryWait.Elapsed < TimeSpan.FromSeconds(5)) await Frames(1);
@@ -168,7 +178,23 @@ public partial class PineHillRideScreenReviewTest : Node
             if (!session.IsRideActive || world.RouteGeometry is null || !world.IsVisibleInTree() || loading.Visible)
                 throw new InvalidOperationException("Pine Hill did not enter a playable ride within three minutes.");
             Assert(session.CurrentRoute?.Id == route.Id && world.RouteGeometry is { IsPointToPoint: false },
-                "production RideScreen starts the closed Pine Hill loop from the normal route catalogue");
+                $"production RideScreen starts the selected closed loop from the normal route catalogue ({route.Name})");
+            var topHud = hud.GetNode<Control>("TopHudPanel");
+            var bottomHud = hud.FindChildren("BottomBar", "PanelContainer", true, false).OfType<Control>().Single();
+            var pauseButton = hud.FindChildren("PauseRideButton", "Button", true, false).OfType<Button>().Single();
+            var menuButton = hud.FindChildren("MenuButton", "Button", true, false).OfType<Button>().Single();
+            var speedValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/PrimaryMetrics/SpeedMetric/Value");
+            var powerValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/PrimaryMetrics/PowerMetric/Value");
+            var cadenceValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/PrimaryMetrics/CadenceMetric/Value");
+            var distanceValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/SecondaryMetrics/DistanceMetric/Value");
+            var elapsedValue = hud.GetNode<Label>("TopHudPanel/MarginContainer/VBoxContainer/SecondaryMetrics/ElapsedMetric/Value");
+            Assert(hud.IsVisibleInTree() && topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
+                && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree()
+                && new[] { speedValue, powerValue, cadenceValue, distanceValue, elapsedValue }.All(label => label.IsVisibleInTree()),
+                "first playable frame has the effective visible ride HUD, metrics, and Pause/Menu controls");
+            Assert(hud.DebugOverlayCaptureVisible == GameBootstrap.Settings.DebugModeEnabled,
+                "debug overlay follows the selected developer mode without hiding normal ride controls");
+            if (!IsHeadless) Capture($"{route.Id}-first-playable-hud.png");
             Assert(loading.WasPresented && loading.LastRouteId == route.Id && loading.LastTotalMilliseconds > 0,
                 $"loading lifecycle is measured through the first playable frame ({loading.LastTotalMilliseconds:F0} ms)");
             DateTimeOffset? firstDebugSnapshotAt = null;
@@ -215,6 +241,36 @@ public partial class PineHillRideScreenReviewTest : Node
                 $"worstLoadingStage={loading.LastWorstFrameStage} " +
                 $"clickToPlayableMs={(firstPlayableAt - firstStartClickedAt).TotalMilliseconds:F0} " +
                 $"firstSnapshotAfterPlayableMs={(double.IsFinite(snapshotGap) ? snapshotGap.ToString("F1", CultureInfo.InvariantCulture) : "not-available-in-developer-disabled-mode")}");
+            if (route.Id != "pine-hill-test"
+                && string.Equals(System.Environment.GetEnvironmentVariable("WODRA_COLD_ONLY"), "1", StringComparison.Ordinal))
+            {
+                Assert(session.IsRideActive && session.HasRideRecording,
+                    "simulation and FIT recording start after the route becomes playable");
+                await Settle(1.1);
+                Assert(session.CurrentRideState.ElapsedSeconds > 0 && session.HasRideRecording,
+                    "ride timer and FIT recorder both advance after the first playable frame");
+                Assert(double.TryParse(speedValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var routeSpeed) && routeSpeed > 0
+                    && int.TryParse(powerValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var routePower) && routePower > 0
+                    && int.TryParse(cadenceValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var routeCadence) && routeCadence > 0
+                    && double.TryParse(distanceValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var routeDistance) && routeDistance > 0
+                    && elapsedValue.Text != "00:00",
+                    "visible HUD speed, power, cadence, distance, and elapsed values update during the ride");
+                hud.SetHudDisplayEnabled(false);
+                Assert(!topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
+                    && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree(),
+                    "manual HUD hide keeps its recovery control and normal ride menu available");
+                hud.SetHudDisplayEnabled(true);
+                Assert(topHud.IsVisibleInTree(), "manual HUD show restores the ride metrics");
+                pauseButton.EmitSignal(BaseButton.SignalName.Pressed);
+                Assert(session.IsRidePaused && pauseButton.Text == "Resume", "Pause control pauses the ride and updates to Resume");
+                pauseButton.EmitSignal(BaseButton.SignalName.Pressed);
+                Assert(!session.IsRidePaused && pauseButton.Text == "Pause", "Resume control resumes the ride");
+                await session.ExitToRouteSelectionAsync();
+                GD.Print($"[PackagedRideHudReview] COLD-ONLY PASS {_assertions} assertions; route={route.Id} " +
+                    $"quality={GameBootstrap.Settings.GraphicsQuality}; first-playable HUD screenshot={Path.Combine(_output, $"{route.Id}-first-playable-hud.png")}");
+                GetTree().Quit(0);
+                return;
+            }
             var diagnostic = world.GetDiagnosticState();
             Assert(diagnostic.BuildingsLoaded > 0 && diagnostic.TreesLoaded > 0
                 && diagnostic.TerrainChunksLoaded > 0 && diagnostic.BackgroundStreetsLoaded > 0,
@@ -249,6 +305,22 @@ public partial class PineHillRideScreenReviewTest : Node
             await Settle(1.1);
             Assert(session.CurrentRideState.ElapsedSeconds > 0 && session.HasRideRecording,
                 "ride timer and FIT recorder both advance after the first playable frame");
+            Assert(double.TryParse(speedValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var shownSpeed) && shownSpeed > 0
+                && int.TryParse(powerValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var shownPower) && shownPower > 0
+                && int.TryParse(cadenceValue.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var shownCadence) && shownCadence > 0
+                && double.TryParse(distanceValue.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var shownDistance) && shownDistance > 0
+                && elapsedValue.Text != "00:00",
+                "visible HUD speed, power, cadence, distance, and elapsed values update during the ride");
+            hud.SetHudDisplayEnabled(false);
+            Assert(!topHud.IsVisibleInTree() && bottomHud.IsVisibleInTree()
+                && pauseButton.IsVisibleInTree() && menuButton.IsVisibleInTree(),
+                "manual HUD hide keeps its recovery control and normal ride menu available");
+            hud.SetHudDisplayEnabled(true);
+            Assert(topHud.IsVisibleInTree(), "manual HUD show restores the ride metrics");
+            pauseButton.EmitSignal(BaseButton.SignalName.Pressed);
+            Assert(session.IsRidePaused && pauseButton.Text == "Resume", "Pause control pauses the ride and updates to Resume");
+            pauseButton.EmitSignal(BaseButton.SignalName.Pressed);
+            Assert(!session.IsRidePaused && pauseButton.Text == "Pause", "Resume control resumes the ride");
             if (string.Equals(System.Environment.GetEnvironmentVariable("WODRA_COLD_ONLY"), "1", StringComparison.Ordinal))
             {
                 await session.ExitToRouteSelectionAsync();

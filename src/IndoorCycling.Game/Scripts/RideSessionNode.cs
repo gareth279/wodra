@@ -410,6 +410,7 @@ public partial class RideSessionNode : Node
 				return false;
 			}
 			loading?.SetStage("Presenting the playable route");
+			_hudController?.PrepareRideHudForFirstPlayableFrame();
 			loading?.Hide();
 			await WaitForPresentationFrameAsync();
 			GameLogger.Log("ride_first_playable_frame_presented", new { routeId = _currentRoute?.Id,
@@ -689,6 +690,7 @@ public partial class RideSessionNode : Node
 				return;
 			}
 			loading?.SetStage("Presenting the playable route");
+			_hudController?.PrepareRideHudForFirstPlayableFrame();
 			loading?.Hide();
 			await WaitForPresentationFrameAsync();
 			GameLogger.Log("ride_first_playable_frame_presented", new { routeId = route.Id,
