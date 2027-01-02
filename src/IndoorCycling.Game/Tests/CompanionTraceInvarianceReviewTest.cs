@@ -199,6 +199,16 @@ public partial class CompanionTraceInvarianceReviewTest : Node
 		await Settle(8);
 		world.SetProcess(false);
 		if (session.CurrentRideState.DistanceMeters != 0) throw new InvalidOperationException("A paired trace did not begin at zero distance.");
+		if (mode == "rejected")
+		{
+			// A headless test can advance process frames faster than wall time. The
+			// production publish timer can therefore be skipped when a device refresh
+			// owns the shared request slot. Drain that request and invoke the same
+			// production publish operation so the HTTP 503 path is actually exercised.
+			await PublishSnapshotForReviewAsync(client);
+			if (!client.StatusText.Contains("server is unavailable", StringComparison.OrdinalIgnoreCase))
+				throw new InvalidOperationException($"Expected relay HTTP failure to remain a non-blocking client error, got '{client.StatusText}'.");
+		}
 
 		var frames = new List<FrameSample>(FrameCount);
 		var recordings = new List<RecordingSample>();
@@ -217,7 +227,7 @@ public partial class CompanionTraceInvarianceReviewTest : Node
 				var gradient = route.GetSampleAt(session.CurrentRideState.DistanceMeters).GradientPercent;
 				session._Process(delta);
 				frames.Add(new FrameSample(session.CurrentRideState, gradient, trainer.LastRequestedSimulationGradePercent));
-				if (pair && index == 16)
+				if (pair && index == 16 && mode != "rejected")
 				{
 					client._Process(3.1);
 					await Settle(2);
@@ -253,6 +263,27 @@ public partial class CompanionTraceInvarianceReviewTest : Node
 		world.SetProcess(true); await Settle(3); world.SetProcess(false);
 		client.Configure(session, false, "");
 		return new TraceResult(frames, recordings);
+	}
+
+	private async Task PublishSnapshotForReviewAsync(CompanionRelayClient client)
+	{
+		client.SetProcess(false);
+		try
+		{
+			var requestBusy = typeof(CompanionRelayClient).GetField("_requestBusy", BindingFlags.Instance | BindingFlags.NonPublic)
+				?? throw new MissingFieldException(nameof(CompanionRelayClient), "_requestBusy");
+			var wait = 0;
+			while ((bool)(requestBusy.GetValue(client) ?? false) && wait++ < 600)
+				await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			if ((bool)(requestBusy.GetValue(client) ?? false))
+				throw new TimeoutException("Companion request did not finish before the relay-failure review step.");
+
+			var publish = typeof(CompanionRelayClient).GetMethod("PublishSnapshotAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+				?? throw new MissingMethodException(nameof(CompanionRelayClient), "PublishSnapshotAsync");
+			await (Task)(publish.Invoke(client, null)
+				?? throw new InvalidOperationException("Could not start the production companion snapshot publish."));
+		}
+		finally { client.SetProcess(true); }
 	}
 
 	private static void AssertEquivalent(string scenario, TraceResult baseline, TraceResult observed)
